@@ -146,7 +146,8 @@ private fun UtDialogFrame(dialog: UtComposeDialog, modifier: Modifier) {
             if (!dialog.noHeader) {
                 DialogHeader(dialog)
             }
-            Box(Modifier.padding(PaddingValues(bodyPadding))) {
+            // 中身が長いときも、ヘッダとフッタが画面に残るように、中身は残りの高さに収める（中身の側でスクロールさせる）
+            Box(Modifier.weight(1f, fill = false).padding(PaddingValues(bodyPadding))) {
                 dialog.Content()
             }
             if (!dialog.noFooter) {

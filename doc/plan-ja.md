@@ -495,3 +495,50 @@ android-dialog の `dialog_frame` を調べ、その構成に合わせて作り�
 
 - 実機（タブレット）での確認。
 - 親子のダイアログを表示したままの回転（フェーズ 1 では OVERLAY で確認済み。WINDOW と、隠れた親の組み合わせは未確認）。
+
+## 11. フェーズ 3 の結果（2026-12-23）
+
+### 11.1 名前
+
+- 拡張関数は android-dialog と同じ名前・同じ引数にした：`showConfirmMessageBox`、`showOkCancelMessageBox`、`showYesNoMessageBox`、`showThreeChoicesMessageBox`、`showSingleSelectionBox`、`showRadioSelectionBox`、`showMultiSelectionBox`。レシーバが `UtComposeTask` なので、移行中に android-dialog の同名の関数（レシーバは `IUtImmortalTask`）と一緒に import しても衝突しない。移行は import を替えるだけで済む。
+- クラスは android-dialog の `UtMessageBox` などと取り違えないように、`UtComposeMessageBox`、`UtComposeSingleSelectionBox`、`UtComposeRadioSelectionBox`、`UtComposeMultiSelectionBox` とした（共通の基底は `UtComposeSelectionBoxBase`）。
+- `@StringRes` を取るオーバーロードも用意した（0 は null 扱い）。文字列は `UtComposeTaskManager.application` から取る。
+
+### 11.2 作り
+
+- どれも `UtComposeDialog` の派生で、外枠は通常のダイアログと共通。AlertDialog は使わない。
+- ボタンの対応：右 = POSITIVE、左 = NEGATIVE、3 択の NEUTRAL は左端のオプションボタン。
+- タイトルが null のときはヘッダを出さない。
+- 確認（OK だけ）は、背景のタップや戻るキーで閉じても POSITIVE 扱い（`positiveCancellable`）。
+- 単一選択は OK ボタンなしで、項目のタップで閉じる。ラジオ・複数選択は OK で決める。選択状態はダイアログのオブジェクトに持つので回転しても残る。
+- ラジオ・複数選択の `cancelLabel`：既定（`""`）は標準の「キャンセル」、null ならキャンセルボタンなし（android-dialog と同じく null で消える。既定値は Context なしで決められないので `""` を標準の印にした）。
+- 戻り値は android-dialog と同じ（単一・ラジオはキャンセルで -1、複数はキャンセルで空の配列、3 択は Status）。`items` は `Array<String>` と `List<String>` の両方を受ける。
+
+### 11.3 外枠の変更
+
+- 中身が長いとき（長い文章、項目の多い一覧）に、フッタが画面の外に押し出されないよう、中身の領域を残りの高さに収めるようにした（`weight(1f, fill = false)`）。中身の側でスクロールする（メッセージと選択の一覧は `verticalScroll`）。
+
+### 11.4 確認の結果
+
+**単体テスト:** 12 件を追加し、全 44 件が通った（ボタンの構成、結果の値、キャンセル時の値、`cancellable` の既定値、ラベルの指定、キャンセルボタンなし）。
+
+**エミュレータ**（Pixel 10 Pro、Android 17）**:** サンプルに「メッセージボックス」「単一選択」「ラジオ選択」「複数選択」を追加して確かめた。
+
+| 項目 | 結果 |
+|---|---|
+| 確認 | OK。OK だけ。背景のタップで閉じる |
+| OK / キャンセル | OK。OK で true |
+| はい / いいえ（タイトルなし） | OK。ヘッダなし。背景のタップでは閉じない。No で false |
+| 3 択 | OK。左端にスキップ、右に中止・再試行。スキップで NEUTRAL |
+| 長い文章 | OK。ヘッダとフッタが残り、中身がスクロールする |
+| 単一選択（30 項目） | OK。スクロールでき、タップした項目の位置が返る |
+| ラジオ選択 | OK。初期選択の表示、選択の変更、回転しても選択が残る、OK で位置が返る |
+| 複数選択（キャンセルなし） | OK。チェックした項目が返る |
+| 既存のダイアログ（外枠の例） | OK。外枠の変更の影響なし |
+
+**確認中に直したもの:** 3 択の NEUTRAL のボタンが太字になっていた（positive 扱いにしていた）ので、通常の太さにした。
+
+### 11.5 まだ確かめていないこと・持ち越し
+
+- 実機（タブレット）での確認。
+- 画面端の余白（ダイアログが画面幅いっぱいになる）は、予定どおりフェーズ 4 で対応する。

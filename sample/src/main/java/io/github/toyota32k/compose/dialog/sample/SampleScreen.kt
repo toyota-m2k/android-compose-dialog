@@ -21,6 +21,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.toyota32k.compose.dialog.UtComposeDialog.DisplayMode
 import io.github.toyota32k.compose.dialog.UtComposeTask
+import io.github.toyota32k.compose.dialog.showConfirmMessageBox
+import io.github.toyota32k.compose.dialog.showMultiSelectionBox
+import io.github.toyota32k.compose.dialog.showOkCancelMessageBox
+import io.github.toyota32k.compose.dialog.showRadioSelectionBox
+import io.github.toyota32k.compose.dialog.showSingleSelectionBox
+import io.github.toyota32k.compose.dialog.showThreeChoicesMessageBox
+import io.github.toyota32k.compose.dialog.showYesNoMessageBox
 import kotlin.concurrent.thread
 
 @Composable
@@ -41,6 +48,10 @@ fun SampleScreen(activityName: String, isSub: Boolean, onClose: () -> Unit = {})
             Button({ showCompactClose() }) { Text("閉じるボタン") }
             Button({ showFromBackground() }) { Text("3 秒後に別スレッドから表示") }
             Button({ pickFile() }) { Text("ファイルを選ぶ") }
+            Button({ messageBoxes() }) { Text("メッセージボックス") }
+            Button({ singleSelection() }) { Text("単一選択") }
+            Button({ radioSelection() }) { Text("ラジオ選択") }
+            Button({ multiSelection() }) { Text("複数選択") }
             if (isSub) {
                 Button(onClose) { Text("閉じる") }
             } else {
@@ -94,5 +105,49 @@ private fun showCompactClose() {
     UtComposeTask.launch("compact") {
         val dlg = showDialog(CompactCloseDialog())
         SampleLog.add("CompactClose: ${dlg.status}")
+    }
+}
+
+/**
+ * メッセージボックスを順に表示する。
+ */
+private fun messageBoxes() {
+    UtComposeTask.launch("messageBoxes") {
+        showConfirmMessageBox("確認", "OK ボタンだけのメッセージボックスです。背景のタップでも閉じます。")
+        val ok = showOkCancelMessageBox("OK / キャンセル", "続けますか？")
+        SampleLog.add("OkCancel: $ok")
+        if (!ok) return@launch
+        val yes = showYesNoMessageBox(null, "タイトルなしの「はい／いいえ」です。背景のタップでは閉じません。")
+        SampleLog.add("YesNo: $yes")
+        val status = showThreeChoicesMessageBox("エラー", "ファイルの書き込みに失敗しました。", "再試行", "スキップ", "中止")
+        SampleLog.add("ThreeChoices: $status")
+        showConfirmMessageBox("長い文章", (1..40).joinToString("\n") { "$it 行目：長いメッセージはスクロールします。" })
+    }
+}
+
+private val sampleItems = (1..30).map { "項目 $it" }
+private var radioSelected = 0
+private var multiSelected = BooleanArray(0)
+
+private fun singleSelection() {
+    UtComposeTask.launch("single") {
+        val index = showSingleSelectionBox("1 つ選ぶ（30 項目）", sampleItems, cancellable = true)
+        SampleLog.add("SingleSelection: $index")
+    }
+}
+
+private fun radioSelection() {
+    UtComposeTask.launch("radio") {
+        val index = showRadioSelectionBox("ラジオ選択", listOf("小", "中", "大"), radioSelected)
+        SampleLog.add("RadioSelection: $index")
+        if (index >= 0) radioSelected = index
+    }
+}
+
+private fun multiSelection() {
+    UtComposeTask.launch("multi") {
+        val flags = showMultiSelectionBox("複数選択（キャンセルなし）", listOf("りんご", "みかん", "ぶどう", "もも"), multiSelected, cancelLabel = null)
+        SampleLog.add("MultiSelection: ${flags.joinToString()}")
+        if (flags.isNotEmpty()) multiSelected = flags
     }
 }

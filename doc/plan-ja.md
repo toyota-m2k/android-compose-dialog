@@ -36,17 +36,19 @@
                                 ▼
  ┌────────── 任意の ComponentActivity ──────────────┐
  │  setContent {                                     │
- │      AppTheme { Box {                             │
- │          MainScreen()                             │
- │          UtComposeDialogHost()   ← 自分を登録し、 │
- │      } }                           要求を描く     │
+ │      AppTheme {                                   │
+ │          UtComposeDialogHost {   ← 自分を登録し、 │
+ │              MainScreen()          要求を画面の   │
+ │          }                         上に重ねて描く │
+ │      }                                            │
  │  }                                                │
  └───────────────────────────────────────────────────┘
 ```
 
 ### 2.1 前面の Activity を知る
 
-- `UtComposeDialogHost` は、置かれた画面の Lifecycle が RESUMED になったら自分を `UtComposeTaskManager` に登録し、PAUSED になったら外す。
+- `UtComposeDialogHost` は、置かれた画面の Lifecycle が RESUMED になるたびに自分を `UtComposeTaskManager` の先頭（前面）に移し、画面が破棄されたら外す。
+  - PAUSED では外さない。ファイルピッカーなど別アプリの画面が上にある間も、戻ってきたときに同じホストが描き続けられるようにするため（フェーズ 0 で決定）。
 - 「前面のホスト」は、最後に RESUMED になったホストとする。
 - Activity の基底クラスは問わない。`setContent` を使う `ComponentActivity` ならどれでもよい。
 - ダイアログを出せる場所は「ホストが置かれている画面」と同じ意味になる。ホストのない画面では出せないが、ホストが前面に来るまで待つ（今の android-dialog と同じ動き）。
@@ -76,7 +78,8 @@
 ### 2.4 ViewModel とダイアログの結び付け
 
 - タスクの中で `createViewModel<T>()` を呼んで作り、ダイアログの `Content()` の中で `viewModel<T>()` で取り出す。
-- `viewModel<T>()` は、ダイアログが属するタスクの ViewModelStore から取り出す。Compose 標準の `viewModel()`（Activity の ViewModelStore を使う）とは別物なので、名前の付け方はフェーズ 0 で決める。
+- ホストはダイアログを描くとき、`LocalViewModelStoreOwner` をタスクにする。このため、ダイアログの中では Compose 標準の `viewModel<T>()` が、そのままタスクの ViewModel を返す。専用の関数（`taskViewModel` など）は作らない（フェーズ 0 で決定）。
+  - ダイアログの中から Activity の ViewModel を使いたい場合は、呼び出し側で引数として渡す。
 
 ### 2.5 ファイルピッカーと権限要求
 
@@ -126,13 +129,13 @@ class OfflineDialog : UtComposeDialog() {
 
     @Composable
     override fun Content() {
-        val vm = taskViewModel<OfflineViewModel>()
+        val vm = viewModel<OfflineViewModel>()
         val items by vm.items.collectAsState()
         // 中身だけを書く
     }
 
     override suspend fun confirmToCompletePositive(): Boolean =
-        taskViewModel<OfflineViewModel>().validate()
+        viewModel<OfflineViewModel>().validate()
 }
 
 // 呼び出し側
@@ -226,7 +229,7 @@ State（★）と書いたものは、表示中に変えると画面に反映さ
 ### フェーズ 1：タスクとホスト
 
 - `UtComposeTaskManager`、`UtComposeTask`。名前、同名タスクの扱い、サブタスク、結果を返す形。
-- タスクごとの ViewModelStore、`createViewModel` / `taskViewModel`。
+- タスクごとの ViewModelStore、`createViewModel`、ダイアログの中の `viewModel()`。
 - ホストの登録と前面の判定、表示先の 3 通りの指定。
 - 表示要求の登録と描画、`SaveableStateHolder`、キャンセル時の後始末。
 - 単体テスト：タスクの管理、前面の判定、表示要求の管理。
@@ -281,3 +284,76 @@ State（★）と書いたものは、表示中に変えると画面に反映さ
 | 名前の重複 | 移行中の boodroid には android-dialog と両方が入る | 名前を android-dialog と区別できるものにする（フェーズ 0 で確定） |
 | 2 つの外枠の見た目 | 移行中は View の外枠と Compose の外枠が混在する | 色・余白・文字の大きさの既定値を android-dialog に合わせる |
 | プロセス終了後の復元 | ダイアログは復元されない | android-dialog でも待っていたタスクは失われるため、実質的な違いはない。対応しない |
+
+## 8. フェーズ 0 の結果（2026-12-23）
+
+### 8.1 作ったもの
+
+- **Gradle の雛形:** android-media-player の `libPlayerCompose` と同じビルド設定にした。
+  - ルート：`settings.gradle.kts`、`build.gradle.kts`、`gradle/libs.versions.toml`、Gradle 9.9.4 の wrapper
+  - 公開用：`jitpack.yml`（JDK 21）、`.github/workflows/gradle-publish.yml`（GitHub Packages）
+  - `:compose-dialog`（`io.github.toyota32k.compose.dialog`、成果物名 `android-compose-dialog`）と `:sample`
+  - 依存は Compose BOM、Material3、activity-compose、lifecycle（runtime-compose、viewmodel-compose）、android-logger だけ。android-utilities は今のところ不要だったので入れていない。
+- **`:compose-dialog` の試作（最小限）:**
+
+  | ファイル | 内容 |
+  |---|---|
+  | `UtComposeTaskManager` | タスクの起動（同名タスクの扱い）、ホストの一覧、表示要求の一覧 |
+  | `HostStack` | 前面のホストの判定（Android に依存しない。単体テスト 4 件） |
+  | `UtComposeTask` | `launch`、`createViewModel`、`showDialog`、`showDialogOn<A>`、`launchForResult`、`openDocument` |
+  | `UtRequest` | 表示要求（ダイアログ、ActivityResult） |
+  | `UtComposeDialog` | ダイアログの基底クラス（タイトル、左右のボタン、`cancellable`、`displayMode`、`draggable`、結果） |
+  | `UtDialogFrame` | 背景・配置（ドラッグと画面内への補正）・外枠 |
+  | `UtComposeDialogHost` | ホスト。画面を包む形（`UtComposeDialogHost { MainScreen() }`） |
+
+- **`:sample`:** 6 項目を試すボタンを置いた画面を、MainActivity と SubActivity の両方に用意した。どちらも `ComponentActivity` を直接継承している。
+
+### 8.2 確認の結果
+
+エミュレータ（Pixel 10 Pro、Android 17）で確認した。実機（タブレット）では、まだ確認していない。
+
+| # | 項目 | 結果 |
+|---|---|---|
+| 1 | タスクから表示し、結果を待てる | OK。OK で POSITIVE と入力内容、Cancel や背景のタップで NEGATIVE が返る |
+| 2 | 回転しても消えず、`rememberSaveable` も残る | OK。Activity が作り直されたことをログ（relaunch）で確認。ViewModel 側と `rememberSaveable` 側の入力内容がどちらも残った。OVERLAY と WINDOW の両方で確認 |
+| 3 | 画面の外から、前面の Activity に出せる | OK。別スレッドで 3 秒待ってから `launch` したタスクのダイアログが、その間に開いた SubActivity に出た。逆に、待っている間に SubActivity を閉じると、前面に戻った MainActivity に出た |
+| 4 | キーボードに合わせて動く | OK。OVERLAY と WINDOW の両方で、`WindowInsets.safeDrawing`（IME を含む）の内側に配置するだけで、ダイアログがキーボードの上に移動した。android-dialog の `BY_GLOBAL_LAYOUT` のような回避策は、少なくともこの環境では不要 |
+| 5 | ドラッグで動かせ、画面内に収まる。回転しても位置が保たれる | OK。画面の外まで引っ張っても、安全領域の内側で止まる。回転後も、ずらした位置が新しい画面の範囲内に収められて保たれる |
+| 6 | ファイルピッカーを開いている間に回転しても、結果が返る | OK。ピッカーから戻ったときに MainActivity が作り直され（ログで確認）、選んだファイルの URI がタスクに返った。ピッカーが 2 回開くこともなかった |
+
+その他の挙動：
+
+- 戻るキーは、キーボードが出ていればまずキーボードだけを閉じる。もう一度押すとダイアログをキャンセルする。
+- クラッシュはなかった（`logcat -b crash` は空）。
+
+### 8.3 試作で見つかった問題と対応
+
+| 問題 | 対応 |
+|---|---|
+| 外枠の中のタップ（入力欄など）が、背景の「タップでキャンセル」にも届いた | 修正済み。背景のタップ処理で、位置が外枠の外かどうかを座標で判定するようにした |
+| WINDOW のとき、背景が OVERLAY より暗い（別ウィンドウ自体の暗さと、ライブラリの背景色が重なる） | フェーズ 4 で、WINDOW のときは別ウィンドウ側の暗さを切る |
+| 縦長の画面で、外枠が画面の左右の端に接する | フェーズ 4 で、`noDialogMargin` の既定の余白として入れる |
+| ボタンの文字（OK、Cancel など）が英語の固定文字列 | フェーズ 2 で文字列リソースにする |
+| `UtLog` の debug 出力が logcat に出ない | android-logger の設定を確認する（動作には影響しない） |
+
+### 8.4 名前（確定）
+
+android-dialog と区別でき、移行中の boodroid で import が紛らわしくならない名前にした。
+
+| 役割 | 名前 |
+|---|---|
+| タスク | `UtComposeTask`（`UtComposeTask.launch(name) { … }`） |
+| 管理 | `UtComposeTaskManager` |
+| ダイアログの基底クラス | `UtComposeDialog` |
+| ホスト | `UtComposeDialogHost { … }`（画面を包む形） |
+| 外枠 | `UtDialogFrame`（内部。ヘッダとフッタのスロットを公開するときに見直す） |
+| ダイアログの中の ViewModel | 標準の `viewModel<T>()`（2.4） |
+| ActivityResult | `launchForResult(contract, input)` と、よく使うものの便利関数（`openDocument` など） |
+
+### 8.5 まだ確かめていないこと
+
+- 実機（タブレット）での確認。
+- 「アクティビティを保持しない」設定のように、回転以外の理由で Activity が破棄された場合。
+- ピッカーをキャンセルした場合（結果が null で返るはず）。
+- ホストのない Activity が前面にある場合。待ち続けるのは仕様どおりだが、ログで警告を出すかどうか。
+- Activity が作り直されずに閉じられた（ユーザーが戻るキーで閉じた）ときに、起動済みの ActivityResult の要求が待ち続ける問題。フェーズ 1 で、ホストが 1 つもなくなったら要求をキャンセルするなどの対処を決める。

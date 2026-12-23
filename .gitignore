@@ -39,3 +39,6 @@ app/build
 .idea/markdown.xml
 CLAUDE.md
 .idea/compiler.xml
+
+# module outputs
+build/

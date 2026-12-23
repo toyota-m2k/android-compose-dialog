@@ -26,6 +26,18 @@
 - `UtMortalActivity` を継承したままの Activity に、`setContent { UtComposeDialogHost { … } }` を置けます。2 つの仕組みは互いに干渉しません。
 - メッセージボックスの関数は同じ名前ですが、レシーバが違う（`IUtImmortalTask` と `UtComposeTask`）ので、両方を import しても衝突しません。
 - ただし、古いタスク（`UtImmortalTask`）の中から新しいダイアログは表示できません。逆も同じです。ダイアログを移すときは、それを呼び出している `launchTask` も新しい API に書き換えてください。
+- 画面が View（`setContentView`）のままの Activity では、画面の上に重ねた `ComposeView` にホストを置きます。ダイアログが出ていないときは、タップは下の画面に届きます。画面を作り直す（`setContentView` し直す）ことがあるなら、ホストの `ComposeView` は作り直さないよう、外側の `FrameLayout` に置いたままにしてください。
+
+  ```kotlin
+  val frame = FrameLayout(this)
+  frame.addView(binding.root)
+  frame.addView(ComposeView(this).apply {
+      consumeWindowInsets = false     // 下の画面にもインセットを届ける
+      setContent { AppTheme { UtComposeDialogHost {} } }
+  })
+  setContentView(frame)
+  ```
+- 古いダイアログ（DialogFragment は別ウィンドウ）が出ているときに新しいダイアログを開くと、`OVERLAY` では古いダイアログの下に隠れます。古いダイアログから開く新しいダイアログは、`displayMode = DisplayMode.WINDOW` にしてください（呼び出し元も移したら戻せます）。
 
 移行は、中身の少ないダイアログから順に進めるのがおすすめです。古いダイアログ・メッセージボックス・broker を使う箇所がなくなったら、android-dialog への依存を外し、Activity を `ComponentActivity` に変えられます。
 

@@ -26,6 +26,18 @@ During migration, both libraries can be in the same app.
 - An Activity that still derives from `UtMortalActivity` can have `setContent { UtComposeDialogHost { … } }`. The two mechanisms do not interfere with each other.
 - The message box functions have the same names, but their receivers differ (`IUtImmortalTask` and `UtComposeTask`), so importing both does not cause conflicts.
 - However, a new dialog cannot be shown from an old task (`UtImmortalTask`), and vice versa. When you migrate a dialog, also rewrite the `launchTask` that calls it with the new API.
+- In an Activity whose screen is still made of Views (`setContentView`), put the host in a `ComposeView` laid over the screen. While no dialog is shown, taps reach the screen below. If you rebuild the screen (call `setContentView` again), keep the host's `ComposeView` in an outer `FrameLayout` so that it is not recreated.
+
+  ```kotlin
+  val frame = FrameLayout(this)
+  frame.addView(binding.root)
+  frame.addView(ComposeView(this).apply {
+      consumeWindowInsets = false     // let the screen below receive insets too
+      setContent { AppTheme { UtComposeDialogHost {} } }
+  })
+  setContentView(frame)
+  ```
+- An old dialog (a DialogFragment, which is a separate window) covers a new `OVERLAY` dialog opened while it is shown. Give new dialogs opened from old dialogs `displayMode = DisplayMode.WINDOW` (you can change it back once the caller is migrated too).
 
 We recommend migrating the simplest dialogs first. Once nothing uses the old dialogs, message boxes or brokers any more, you can remove the android-dialog dependency and change the Activity to `ComponentActivity`.
 

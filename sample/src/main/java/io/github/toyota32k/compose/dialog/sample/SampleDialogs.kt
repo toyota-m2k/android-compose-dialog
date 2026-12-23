@@ -1,6 +1,7 @@
 package io.github.toyota32k.compose.dialog.sample
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,9 +40,11 @@ class InputViewModel : UtComposeTaskViewModel() {
     val text = MutableStateFlow("")
 
     // ViewModel からサブタスクでメッセージボックスを開く例
-    fun showHelp() {
+    fun showHelp(hideParent: Boolean) {
         launchSubTask {
-            val dlg = showDialog(MessageDialog("ViewModel から launchSubTask で開いたダイアログ（タスク名：$name）"))
+            val dlg = showDialog(MessageDialog("ViewModel から launchSubTask で開いたダイアログ（タスク名：$name）").apply {
+                if (!hideParent) parentVisibilityOption = UtComposeDialog.ParentVisibilityOption.NONE
+            })
             SampleLog.add("Help: ${dlg.status}")
         }
     }
@@ -69,7 +72,10 @@ class InputDialog(mode: DisplayMode) : UtComposeDialog() {
             OutlinedTextField(text, { vm.text.value = it }, label = { Text("ViewModel") }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(local, { local = it }, label = { Text("rememberSaveable") }, modifier = Modifier.fillMaxWidth())
-            TextButton(onClick = { vm.showHelp() }) { Text("ヘルプ") }
+            Row {
+                TextButton(onClick = { vm.showHelp(hideParent = true) }) { Text("ヘルプ") }
+                TextButton(onClick = { vm.showHelp(hideParent = false) }) { Text("ヘルプ（親を隠さない）") }
+            }
         }
     }
 
@@ -93,5 +99,83 @@ class MessageDialog(message: String) : UtComposeDialog() {
     @Composable
     override fun Content() {
         Text(message)
+    }
+}
+
+/**
+ * はい／いいえで答える確認ダイアログ。
+ */
+class ConfirmDialog(private val message: String) : UtComposeDialog() {
+    init {
+        title = "Confirm"
+        leftButtonType = ButtonType.NO
+        rightButtonType = ButtonType.YES
+    }
+
+    @Composable
+    override fun Content() {
+        Text(message)
+    }
+}
+
+class FrameViewModel : UtComposeTaskViewModel() {
+    val text = MutableStateFlow("")
+}
+
+/**
+ * 外枠の例：オプションボタン（枠付き）、長いタイトル（自動で縮む）、キャンセル時の確認。
+ */
+class FrameDemoDialog : UtComposeDialog() {
+    init {
+        title = "とても長いタイトルは、ヘッダに収まるように文字が小さくなります"
+        optionButtonType = ButtonType.custom("リセット", positive = false)
+        optionButtonWithAccent = true
+        leftButtonType = ButtonType.CANCEL
+        rightButtonType = ButtonType.DONE
+    }
+
+    @Composable
+    override fun Content() {
+        val vm = viewModel<FrameViewModel>()
+        val text by vm.text.collectAsState()
+        Column(Modifier.fillMaxWidth()) {
+            OutlinedTextField(text, { vm.text.value = it }, label = { Text("何か入力するとキャンセル時に確認") }, modifier = Modifier.fillMaxWidth())
+            Text("右ボタンは、入力が空の間は押せません。", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+        }
+        // 表示中にボタンの有効・無効を変える例（コンポーズ中に State を書き換えないよう SideEffect で）
+        androidx.compose.runtime.SideEffect { rightButtonEnabled = text.isNotBlank() }
+    }
+
+    // オプションボタン：閉じずに入力をリセットする
+    override fun onOptionButtonTapped() {
+        owner.createViewModel<FrameViewModel>().text.value = ""
+    }
+
+    // キャンセル時の確認。子ダイアログで「はい」なら親は隠したまま閉じ、「いいえ」なら親を再表示する
+    override suspend fun confirmToCompleteNegative(): Boolean {
+        val vm = owner.createViewModel<FrameViewModel>()
+        if (vm.text.value.isBlank()) return true
+        return owner.awaitSubTask {
+            showDialog(ConfirmDialog("入力を破棄して閉じますか？").apply {
+                parentVisibilityOption = ParentVisibilityOption.HIDE_AND_SHOW_ON_NEGATIVE
+            }).status.yes
+        }
+    }
+}
+
+/**
+ * フッタなし、ヘッダの閉じるボタン（×）だけで閉じるダイアログ。背景のタップでは閉じない。
+ */
+class CompactCloseDialog : UtComposeDialog() {
+    init {
+        title = "閉じるボタン"
+        noFooter = true
+        useCompactCloseButton = true
+        cancellable = false
+    }
+
+    @Composable
+    override fun Content() {
+        Text("フッタがなく、右上の × で閉じます。背景をタップしても閉じません。")
     }
 }

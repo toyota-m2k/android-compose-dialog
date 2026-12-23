@@ -37,6 +37,8 @@ fun SampleScreen(activityName: String, isSub: Boolean, onClose: () -> Unit = {})
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({ showInput(DisplayMode.OVERLAY) }) { Text("Input (OVERLAY)") }
             Button({ showInput(DisplayMode.WINDOW) }) { Text("Input (WINDOW)") }
+            Button({ showFrameDemo() }) { Text("外枠の例") }
+            Button({ showCompactClose() }) { Text("閉じるボタン") }
             Button({ showFromBackground() }) { Text("3 秒後に別スレッドから表示") }
             Button({ pickFile() }) { Text("ファイルを選ぶ") }
             if (isSub) {
@@ -80,3 +82,17 @@ private fun pickFile() {
     }
 }
 
+
+private fun showFrameDemo() {
+    UtComposeTask.launch("frame") {
+        val dlg = showDialog(FrameDemoDialog())
+        SampleLog.add("Frame: ${dlg.status} text='${createViewModel<FrameViewModel>().text.value}'")
+    }
+}
+
+private fun showCompactClose() {
+    UtComposeTask.launch("compact") {
+        val dlg = showDialog(CompactCloseDialog())
+        SampleLog.add("CompactClose: ${dlg.status}")
+    }
+}

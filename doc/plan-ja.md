@@ -407,3 +407,91 @@ android-dialog と区別でき、移行中の boodroid で import が紛らわ�
 
 - 親子のダイアログを重ねると、背景の暗さも重なる。`parentVisibilityOption` で親を隠す（フェーズ 2 の予定どおり）。
 - フェーズ 0 で見つかった問題（WINDOW の二重の暗さ、画面端の余白、ボタンの文字列）。
+
+## 10. フェーズ 2 の結果（2026-12-23）
+
+### 10.1 外枠
+
+android-dialog の `dialog_frame` を調べ、その構成に合わせて作り直した。フェーズ 0 の試作では左右のボタンをヘッダに置いていたが、android-dialog（v7）ではボタンはフッタにある。
+
+```
+┌──────────────────────────────────┐
+│ タイトル                       × │ ← ヘッダ（× は useCompactCloseButton のとき）
+├──────────────────────────────────┤
+│ Content()                        │
+├──────────────────────────────────┤
+│ [オプション]      [左ボタン][右ボタン] │ ← フッタ
+└──────────────────────────────────┘
+```
+
+| 部分 | 内容 |
+|---|---|
+| ヘッダ | タイトルは 1 行で、長いときは文字を自動で縮める（android-dialog は Viewbox で縮めていた）。ドラッグはヘッダで受け付ける |
+| 閉じるボタン | `useCompactCloseButton` のとき、ヘッダの右端に × を出す。アイコンはライブラリに依存しないよう ImageVector で定義した |
+| 中身の余白 | 8dp（画面の短い辺が 600dp 以上なら 12dp）。android-dialog の dimens と同じ |
+| フッタ | 左端にオプションボタン（`optionButtonWithAccent` なら枠付き）、右に左ボタン・右ボタン |
+| 色 | MaterialTheme から取る（ヘッダ `surfaceContainerHighest`、フッタ `surfaceContainer`、中身 `surface`）。設定で変えられるようにするのはフェーズ 4 |
+
+### 10.2 追加したプロパティと関数
+
+| 名前 | 内容 |
+|---|---|
+| `ButtonType` | 文字列リソースで指定するように変更。OK、DONE、CLOSE、YES、POSITIVE_BACK、CANCEL、NO、BACK、NEGATIVE_CLOSE と、`custom(...)` |
+| 文字列リソース | `values`（英語）と `values-ja`（日本語）。android-dialog は英語だけだった |
+| `optionButtonType`、`optionButtonWithAccent`、`onOptionButtonTapped()` | オプションボタン。押したときの既定の動きは NEUTRAL で閉じる（android-dialog には既定の動きがなく、サブクラスが自分でリスナーを付けていた） |
+| `leftButtonEnabled` / `rightButtonEnabled` / `optionButtonEnabled` ★ | ボタンの有効・無効。android-dialog で `leftButton` などの View を直接触っていた用途の置き換え |
+| `noHeader` / `noFooter` / `useCompactCloseButton` / `invisibleBuiltInButton` | android-dialog と同じ |
+| `positiveCancellable` | 背景のタップや戻るボタンで閉じるとき、POSITIVE 扱いにする |
+| `confirmToCompleteNegative()` | NEGATIVE で閉じてよいかの確認（suspend） |
+| `parentVisibilityOption` | NONE / HIDE_AND_SHOW（既定）/ HIDE_AND_SHOW_ON_NEGATIVE / HIDE_AND_SHOW_ON_POSITIVE / HIDE_AND_LEAVE_IT。android-dialog と同じ。「親」は、子を表示した時点で一番上に表示されているダイアログ |
+
+### 10.3 親の隠し方の実装
+
+- 子を表示するときに、親の `hiddenByChild`（State）を true にし、子が閉じたときに `parentVisibilityOption` と子の結果に従って false に戻す。子がタスクのキャンセルで閉じた場合は NEGATIVE 扱い。
+- ホストは、隠されているダイアログを背景ごと透明にする。描くのはやめないので、中身の状態（`remember`）はそのまま残る。隠すときにフォーカスを外し、親の入力欄のキーボードが子の上に残らないようにする。
+- フェード（アニメーション）はフェーズ 4 で加える。
+
+### 10.4 フェーズ 0 で見つかった問題の対応
+
+| 問題 | 対応 |
+|---|---|
+| WINDOW のとき背景が二重に暗い | 修正済み。別ウィンドウ自体の暗さ（`setDimAmount(0f)`）を切った |
+| ボタンの文字が英語の固定文字列 | 修正済み。文字列リソースにした |
+| 画面端の余白 | フェーズ 4 で対応（予定どおり） |
+
+### 10.5 確認中に見つけて直した問題
+
+| 問題 | 原因と対応 |
+|---|---|
+| 閉じられないダイアログ（`cancellable = false`）の表示中に戻るキーを押すと、Activity が終了してアプリが閉じた | 戻るキーの受け取りを `cancellable` のときだけにしていたため、キーが Activity まで届いていた。ダイアログの表示中は常に受け取り、閉じるかどうかはダイアログ側（`onCancelRequested`）で判断するようにした |
+| WINDOW のダイアログから OVERLAY のダイアログを開くと、子が親のウィンドウの下に隠れて見えず、操作もできなくなった | OVERLAY は Activity の画面の中に描くため、別ウィンドウの下になる。WINDOW のダイアログより上に開くダイアログは、自動的に WINDOW で描くようにした |
+
+### 10.6 確認の結果
+
+**単体テスト:** 10 件を追加し、全 32 件が通った。追加したのは次のとおり。
+
+- 親の隠し方の 5 つのオプション
+- 子がキャンセルされた場合
+- ボタンの振り分け
+- オプションボタンの既定の動き
+- `confirmToCompleteNegative`
+- `cancellable` / `positiveCancellable`
+
+**エミュレータ**（Pixel 10 Pro、Android 17）**:** サンプルに「外枠の例」と「閉じるボタン」を追加して確かめた。
+
+| 項目 | 結果 |
+|---|---|
+| 長いタイトル | OK。文字が縮んで 1 行に収まる |
+| フッタのボタン | OK。左端に枠付きの「リセット」、右に Cancel と Done |
+| ボタンの有効・無効 | OK。入力が空の間は Done が押せず、入力すると押せる |
+| オプションボタン | OK。閉じずに入力をリセットする（`onOptionButtonTapped` をオーバーライド） |
+| `confirmToCompleteNegative` と `HIDE_AND_SHOW_ON_NEGATIVE` | OK。Cancel で確認が出て、親は隠れる（背景の暗さは 1 段）。「No」で親が入力内容ごと再表示され、「Yes」で NEGATIVE で閉じる |
+| 閉じるボタン（×）だけのダイアログ | OK。背景のタップでも戻るキーでも閉じず、× で NEGATIVE で閉じる |
+| WINDOW の背景 | OK。OVERLAY と同じ暗さ |
+| WINDOW の親から子を開く | OK。親を隠さない設定では親の上に子が重なり、隠す設定では子だけが表示される。子を閉じると親が戻る |
+| クラッシュ | なし |
+
+### 10.7 まだ確かめていないこと
+
+- 実機（タブレット）での確認。
+- 親子のダイアログを表示したままの回転（フェーズ 1 では OVERLAY で確認済み。WINDOW と、隠れた親の組み合わせは未確認）。

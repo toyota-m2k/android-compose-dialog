@@ -193,5 +193,11 @@ object UtComposeTaskManager {
         _requests.update { it - request }
     }
 
+    /**
+     * いま一番上に表示されている（閉じていない）ダイアログ。子ダイアログの「親」になる。
+     */
+    internal fun topDialog(): UtComposeDialog? =
+        _requests.value.lastOrNull { it is UtDialogRequest && !it.dialog.status.finished }?.let { (it as UtDialogRequest).dialog }
+
     // endregion
 }

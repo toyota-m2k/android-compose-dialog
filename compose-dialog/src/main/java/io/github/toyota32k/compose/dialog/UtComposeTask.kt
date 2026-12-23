@@ -102,14 +102,33 @@ class UtComposeTask internal constructor(
     suspend fun <D : UtComposeDialog> showDialog(dialog: D, target: (ComponentActivity) -> Boolean = { true }): D {
         val request = UtDialogRequest(UtComposeTaskManager.nextRequestId(name), this, target, dialog)
         dialog.attach(this)
+        // 親 = いま一番上に表示されているダイアログ
+        val parent = UtComposeTaskManager.topDialog()
+        val option = dialog.parentVisibilityOption
+        if (parent != null && option != UtComposeDialog.ParentVisibilityOption.NONE) {
+            parent.hiddenByChild = true
+        }
         UtComposeTaskManager.addRequest(request)
         try {
             dialog.awaitCompletion()
         } finally {
             UtComposeTaskManager.removeRequest(request)
+            if (parent != null && shouldShowParent(option, dialog.status)) {
+                parent.hiddenByChild = false
+            }
         }
         return dialog
     }
+
+    private fun shouldShowParent(option: UtComposeDialog.ParentVisibilityOption, status: UtComposeDialog.Status): Boolean =
+        when (option) {
+            UtComposeDialog.ParentVisibilityOption.NONE -> false
+            UtComposeDialog.ParentVisibilityOption.HIDE_AND_SHOW -> true
+            // キャンセル（タスクのキャンセルで UNKNOWN のまま閉じた場合を含む）は NEGATIVE 扱い
+            UtComposeDialog.ParentVisibilityOption.HIDE_AND_SHOW_ON_NEGATIVE -> !status.positive
+            UtComposeDialog.ParentVisibilityOption.HIDE_AND_SHOW_ON_POSITIVE -> status.positive
+            UtComposeDialog.ParentVisibilityOption.HIDE_AND_LEAVE_IT -> false
+        }
 
     /**
      * 指定したクラスの Activity が前面に来るのを待って、ダイアログを表示する。

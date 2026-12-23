@@ -17,6 +17,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.SideEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -75,9 +78,14 @@ fun UtComposeDialogHost(modifier: Modifier = Modifier, content: @Composable () -
                 }
             }
             val dialogs = mine.filterIsInstance<UtDialogRequest>()
+            // WINDOW（別ウィンドウ）のダイアログより上に開くダイアログは、OVERLAY でも WINDOW で描く。
+            // OVERLAY は Activity の画面の中に描くので、別ウィンドウの下に隠れてしまうため。
+            var windowBelow = false
             dialogs.forEachIndexed { index, request ->
+                val mode = if (windowBelow) UtComposeDialog.DisplayMode.WINDOW else request.dialog.displayMode
+                if (mode == UtComposeDialog.DisplayMode.WINDOW) windowBelow = true
                 key(request.id) {
-                    DialogRequestLayer(request, isTop = index == dialogs.lastIndex, stateHolder)
+                    DialogRequestLayer(request, mode, isTop = index == dialogs.lastIndex, stateHolder)
                 }
             }
             ForgetClosedDialogs(dialogs, stateHolder)
@@ -86,7 +94,7 @@ fun UtComposeDialogHost(modifier: Modifier = Modifier, content: @Composable () -
 }
 
 @Composable
-private fun DialogRequestLayer(request: UtDialogRequest, isTop: Boolean, stateHolder: SaveableStateHolder) {
+private fun DialogRequestLayer(request: UtDialogRequest, mode: UtComposeDialog.DisplayMode, isTop: Boolean, stateHolder: SaveableStateHolder) {
     val dialog = request.dialog
     val body: @Composable () -> Unit = {
         // 中身の viewModel<T>() がタスクの ViewModel を返すようにする
@@ -96,20 +104,24 @@ private fun DialogRequestLayer(request: UtDialogRequest, isTop: Boolean, stateHo
             }
         }
     }
-    when (dialog.displayMode) {
+    when (mode) {
         UtComposeDialog.DisplayMode.OVERLAY -> {
-            BackHandler(enabled = isTop && dialog.cancellable) { dialog.onNegative() }
+            // cancellable でなくても戻るキーは受け取る（受け取らないと Activity まで届いて、画面が閉じてしまう）
+            BackHandler(enabled = isTop) { dialog.onCancelRequested() }
             body()
         }
         UtComposeDialog.DisplayMode.WINDOW -> {
             Dialog(
-                onDismissRequest = { if (dialog.cancellable) dialog.onNegative() },
+                onDismissRequest = { if (isTop) dialog.onCancelRequested() },
                 properties = DialogProperties(
                     dismissOnClickOutside = false,
                     usePlatformDefaultWidth = false,
                     decorFitsSystemWindows = false,
                 ),
             ) {
+                // 背景の暗さはライブラリ側（UtDialogLayer）で描くので、別ウィンドウ自体の暗さは切る（二重に暗くならないように）
+                val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+                SideEffect { window?.setDimAmount(0f) }
                 body()
             }
         }

@@ -1,0 +1,9 @@
+<resources>
+    <string name="ucd_ok">OK</string>
+    <string name="ucd_cancel">キャンセル</string>
+    <string name="ucd_yes">はい</string>
+    <string name="ucd_no">いいえ</string>
+    <string name="ucd_close">閉じる</string>
+    <string name="ucd_back">戻る</string>
+    <string name="ucd_done">完了</string>
+</resources>

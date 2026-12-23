@@ -665,3 +665,21 @@ android-dialog の `dialog_frame` を調べ、その構成に合わせて作り�
 - 実機（タブレット）での確認。
 - `openMultipleDocuments`、`getContent`、`getMultipleContents`、`pickMultipleVisualMedia` の端末での操作（単体テストのみ）。
 - 権限の要求中の回転（ファイル選択と同じ仕組みなので届くはず）。
+
+## 14. フェーズ 6 の結果（ドキュメント）
+
+### 14.1 書いたもの
+
+| ファイル | 内容 |
+|---|---|
+| `README.md` / `README-ja.md` | 解決する問題、特徴、導入（JitPack `com.github.toyota-m2k:android-compose-dialog:<tag>`）、最小の例、ドキュメントへの案内。「計画中」の README を置き換えた |
+| `doc/tutorial-ja.md` / `tutorial.md` | 仕組み、ホスト、最初のダイアログ、タスクと結果、ViewModel、閉じる前の確認、子ダイアログ、大きさと位置、処理中の表示、メッセージボックス、ファイル選択・権限、画面の外からの表示、全体の設定 |
+| `doc/reference-ja.md` / `reference.md` | 公開 API の一覧（ホスト、タスク、ViewModel、ダイアログのプロパティ、設定、UtGuardColor、メッセージボックス、ActivityResult、例外） |
+| `doc/migration-ja.md` / `migration.md` | android-dialog との考え方の違い、共存、書き換えの例、API の対応表、なくなったもの、注意 |
+
+日本語を元に書き、英語はその訳。ビルドと単体テスト（64 件）は通っている。
+
+### 14.2 残り
+
+- 0.1.0 のリリース（タグと GitHub リリース）と、JitPack でのビルドの確認。
+- boodroid の移行（§ フェーズ 6 の順序どおり）。

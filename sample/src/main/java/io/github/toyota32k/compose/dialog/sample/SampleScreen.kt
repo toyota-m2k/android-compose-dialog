@@ -47,7 +47,7 @@ fun SampleScreen(activityName: String, isSub: Boolean, onClose: () -> Unit = {})
             Button({ showFrameDemo() }) { Text("外枠の例") }
             Button({ showCompactClose() }) { Text("閉じるボタン") }
             Button({ showFromBackground() }) { Text("3 秒後に別スレッドから表示") }
-            Button({ pickFile() }) { Text("ファイルを選ぶ") }
+            Button({ activityResultDemo() }) { Text("ActivityResult") }
             Button({ messageBoxes() }) { Text("メッセージボックス") }
             Button({ singleSelection() }) { Text("単一選択") }
             Button({ radioSelection() }) { Text("ラジオ選択") }
@@ -87,12 +87,6 @@ private fun showFromBackground() {
     }
 }
 
-private fun pickFile() {
-    UtComposeTask.launch("pick") {
-        val uri = openDocument()
-        SampleLog.add("Picked: $uri")
-    }
-}
 
 
 private fun showFrameDemo() {

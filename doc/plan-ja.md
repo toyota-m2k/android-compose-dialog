@@ -618,3 +618,50 @@ android-dialog の `dialog_frame` を調べ、その構成に合わせて作り�
 - 実機（タブレット）での確認。タブレットでは中身の余白が 12dp になる。
 - `GravityOption.CUSTOM`、`clipXxxOnDrag = false`、`keyboardAdjust = NONE`、`windowInsets` の変更。どれも配置の計算は単純だが、端末では試していない。
 - 入力欄にフォーカスがないときの `onKeyEvent`（外枠がフォーカスを持つので届くはず）。
+
+## 13. フェーズ 5 の結果（2026-12-23）
+
+### 13.1 作ったもの
+
+`UtComposeTask` の拡張関数（`UtComposeTaskActivityResult.kt`）。名前は `ActivityResultContracts` に合わせた。Activity に broker を登録しておく必要はない（ホストが要求ごとにランチャーを用意する。フェーズ 0 の仕組みのまま）。
+
+| android-dialog | このライブラリ | キャンセルのとき |
+|---|---|---|
+| `UtOpenFilePicker.selectFile` | `openDocument(vararg mimeTypes)` | null |
+| `UtOpenMultiFilePicker.selectFiles` | `openMultipleDocuments(vararg mimeTypes)` | 空のリスト |
+| `UtOpenReadOnlyFilePicker.selectFile` | `getContent(mimeType)` | null |
+| `UtOpenReadOnlyMultiFilePicker.selectFiles` | `getMultipleContents(mimeType)` | 空のリスト |
+| `UtCreateFilePicker.selectFile(name, mimeType)` | `createDocument(initialFileName, mimeType)` | null |
+| `UtDirectoryPicker.selectDirectory` | `openDocumentTree(initialUri)` | null |
+| `UtMediaFilePicker.selectMediaFile` / `selectImage` / `selectVideo` | `pickVisualMedia(mediaType)` / `pickImage()` / `pickVideo()`、`pickMultipleVisualMedia(mediaType, maxItems)` | null／空のリスト |
+| `UtPermissionBroker.requestPermission` | `requestPermission(permission)` | false |
+| `UtMultiPermissionsBroker.Request` | `requestPermissions { add(…); addIf(…) }` | false |
+| `UtPermissionBroker.isPermitted` | `isPermissionGranted(context, permission)` | ― |
+
+- `openDocument` は `UtComposeTask` のメンバーから拡張関数に移した（呼び方は変わらない。import が要るようになった）。
+- `requestPermission` は、すでに与えられていれば何も表示せずに true を返す。`requestPermissions` は、すでに与えられている権限を要求に含めず、要求するものがなければ何も表示しない。`required = false` の権限は、与えられなくても全体を失敗にしない（android-dialog と同じ）。同じ権限を 2 回加えたら、どちらかが required なら required。
+- android-dialog の picker は、インテントを `Intent.createChooser` で包んでいた。このライブラリでは包まない（ファイル選択の画面がそのまま開く）。
+
+### 13.2 確認の結果
+
+**単体テスト:** 12 件を追加し、全 64 件が通った。各関数が正しい contract と入力で要求を出すこと、キャンセル時の値、権限の一覧の作り方と判定を確かめた。
+
+**エミュレータ**（Pixel 10 Pro、Android 17）**:** サンプルの「ファイルを選ぶ」を「ActivityResult」に置き換え、単一選択で関数を選んで試せるようにした。
+
+| 項目 | 結果 |
+|---|---|
+| `openDocument` のキャンセル | OK。null |
+| `createDocument` | OK。初期のファイル名が表示され、保存した URI にテキストを書けた。ファイル選択の画面を開いたまま回転しても、結果が届いた |
+| `openDocument` | OK。上で書いたファイルを選び、内容を読めた |
+| `openDocumentTree` | OK。選んだフォルダの URI が返る |
+| `pickImage` | OK。Photo Picker が開き、キャンセルで null |
+| `requestPermission`（カメラ） | OK。許可で true。2 回目は何も表示せずに true |
+| `requestPermissions`（カメラ＋マイク任意） | OK。許可済みのカメラは要求せず、マイクだけを要求した。マイクを拒否しても true（任意のため）。カメラも拒否すると false |
+
+確認のあと、作ったファイルを消し、サンプルの権限を取り消した。
+
+### 13.3 まだ確かめていないこと
+
+- 実機（タブレット）での確認。
+- `openMultipleDocuments`、`getContent`、`getMultipleContents`、`pickMultipleVisualMedia` の端末での操作（単体テストのみ）。
+- 権限の要求中の回転（ファイル選択と同じ仕組みなので届くはず）。

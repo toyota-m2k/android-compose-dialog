@@ -1,9 +1,7 @@
 package io.github.toyota32k.compose.dialog
 
-import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContract
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -160,12 +158,6 @@ class UtComposeTask internal constructor(
             UtComposeTaskManager.removeRequest(request)
         }
     }
-
-    /**
-     * ファイルを開く。キャンセルされたら null。
-     */
-    suspend fun openDocument(vararg mimeTypes: String): Uri? =
-        launchForResult(ActivityResultContracts.OpenDocument(), if (mimeTypes.isEmpty()) arrayOf("*/*") else arrayOf(*mimeTypes))
 
     // endregion
 

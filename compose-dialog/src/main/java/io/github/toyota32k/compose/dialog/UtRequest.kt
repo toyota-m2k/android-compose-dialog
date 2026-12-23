@@ -28,8 +28,8 @@ internal class UtActivityResultRequest<I, O>(
     id: String,
     task: UtComposeTask,
     target: (ComponentActivity) -> Boolean,
-    private val contract: ActivityResultContract<I, O>,
-    private val input: I,
+    internal val contract: ActivityResultContract<I, O>,
+    internal val input: I,
 ) : UtRequest(id, task, target) {
     val result = CompletableDeferred<O>()
 

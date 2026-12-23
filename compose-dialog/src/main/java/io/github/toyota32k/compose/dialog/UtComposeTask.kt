@@ -9,7 +9,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.CreationExtras
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * ユーザー操作のひとまとまり（ダイアログを開いてから結果が出るまで）を表すタスク。
@@ -19,14 +24,76 @@ import kotlinx.coroutines.Job
  * ダイアログの Content() の中で、標準の `viewModel<T>()` で取り出せる
  * （ホストがダイアログを描くとき、LocalViewModelStoreOwner をこのタスクにするため）。
  */
-class UtComposeTask internal constructor(val name: String) : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
+class UtComposeTask internal constructor(
+    val name: String,
+    val parent: UtComposeTask?,
+    /** このタスクの Job。キャンセルすると、表示中のダイアログやサブタスクも終わる。 */
+    val job: Job,
+) : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
+
+    // region ViewModel
+
     override val viewModelStore = ViewModelStore()
 
-    override val defaultViewModelProviderFactory: ViewModelProvider.Factory
-        get() = UtComposeTaskManager.application?.let { ViewModelProvider.AndroidViewModelFactory.getInstance(it) }
-            ?: ViewModelProvider.NewInstanceFactory()
+    override val defaultViewModelProviderFactory: ViewModelProvider.Factory = TaskViewModelFactory(this)
 
     inline fun <reified T : ViewModel> createViewModel(): T = ViewModelProvider(this)[T::class.java]
+
+    /**
+     * 基本は AndroidViewModelFactory（Application が分からないときは NewInstanceFactory）で作り、
+     * [UtComposeTaskViewModel] なら作ったタスクを結び付ける。
+     * `createViewModel()` と、ダイアログの中の `viewModel()` の両方がこれを使う。
+     */
+    private class TaskViewModelFactory(private val task: UtComposeTask) : ViewModelProvider.Factory {
+        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+            val app = UtComposeTaskManager.application
+            val base = if (app != null) ViewModelProvider.AndroidViewModelFactory.getInstance(app) else ViewModelProvider.NewInstanceFactory()
+            val vm = base.create(modelClass, extras)
+            (vm as? UtComposeTaskViewModel)?.attachTask(task)
+            return vm
+        }
+    }
+
+    // endregion
+
+    // region サブタスク
+
+    private val subTaskSeed = AtomicInteger(0)
+    private fun nextSubTaskName() = "$name#${subTaskSeed.incrementAndGet()}"
+
+    /**
+     * サブタスクを始める（終わるのを待たない）。
+     * ダイアログのボタンや ViewModel から、メッセージボックスや別のダイアログを開くときに使う。
+     * サブタスクはこのタスクの子なので、このタスクがキャンセルされると一緒に終わる。
+     * また、このタスクはサブタスクが終わるまで完了しない。
+     */
+    fun launchSubTask(block: suspend UtComposeTask.() -> Unit): Job {
+        val subName = nextSubTaskName()
+        return UtComposeTaskManager.scope.launch(job) {
+            UtComposeTaskManager.runTask(subName, this@UtComposeTask) {
+                try {
+                    block()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    UtComposeTaskManager.logger.error(e)
+                }
+            }
+        }
+    }
+
+    /**
+     * サブタスクを動かし、終わるのを待って結果を返す。
+     * 呼び出したコルーチンの中で動くので、タスクのコルーチン（またはその中から呼ばれる confirmToCompletePositive など）から呼ぶこと。
+     * Composable の rememberCoroutineScope から呼ぶと、回転で一緒にキャンセルされる。
+     */
+    suspend fun <T> awaitSubTask(block: suspend UtComposeTask.() -> T): T = coroutineScope {
+        UtComposeTaskManager.runTask(nextSubTaskName(), this@UtComposeTask, block)
+    }
+
+    // endregion
+
+    // region ダイアログ
 
     /**
      * ダイアログを表示し、閉じられるまで待つ。
@@ -50,9 +117,14 @@ class UtComposeTask internal constructor(val name: String) : ViewModelStoreOwner
     suspend inline fun <reified A : ComponentActivity, D : UtComposeDialog> showDialogOn(dialog: D): D =
         showDialog(dialog) { it is A }
 
+    // endregion
+
+    // region ActivityResult
+
     /**
      * ActivityResultContract を使って別の画面を開き、結果を待つ。
      * 待っている間に Activity が作り直されても、結果は新しい Activity のホストが受け取る。
+     * 結果を受け取るはずの Activity が（作り直しではなく）終了した場合は、[UtActivityResultLostException] を投げる。
      */
     suspend fun <I, O> launchForResult(
         contract: ActivityResultContract<I, O>,
@@ -68,8 +140,13 @@ class UtComposeTask internal constructor(val name: String) : ViewModelStoreOwner
         }
     }
 
+    /**
+     * ファイルを開く。キャンセルされたら null。
+     */
     suspend fun openDocument(vararg mimeTypes: String): Uri? =
         launchForResult(ActivityResultContracts.OpenDocument(), if (mimeTypes.isEmpty()) arrayOf("*/*") else arrayOf(*mimeTypes))
+
+    // endregion
 
     internal fun dispose() {
         viewModelStore.clear()
@@ -79,10 +156,40 @@ class UtComposeTask internal constructor(val name: String) : ViewModelStoreOwner
 
     companion object {
         /**
-         * タスクを始める。どのスレッドから呼んでもよい。
-         * @param allowSequential 同じ名前のタスクが実行中のとき、true なら終わるのを待って始める。false なら何もしない（実行中のタスクの Job を返す）。
+         * タスクを始める（終わるのを待たない）。どのスレッドから呼んでもよい。
+         * @param allowSequential 同じ名前のタスクが実行中のとき、true なら終わるのを待って始める。
+         *   false なら何もせず、実行中のタスクの Job を返す（ボタンの連打で同じダイアログが重ならないように）。
          */
         fun launch(name: String, allowSequential: Boolean = false, block: suspend UtComposeTask.() -> Unit): Job =
             UtComposeTaskManager.launch(name, allowSequential, block)
+
+        /**
+         * タスクを始めて、終わるのを待って結果を返す。
+         * 待っている側がキャンセルされても、タスクは続く（結果は捨てられる）。
+         * @throws UtTaskBusyException 同じ名前のタスクが実行中で、allowSequential が false のとき
+         */
+        suspend fun <T> awaitResult(name: String, allowSequential: Boolean = false, block: suspend UtComposeTask.() -> T): T =
+            UtComposeTaskManager.async(name, allowSequential, block).await()
     }
 }
+
+/**
+ * タスクに結び付く ViewModel の基底クラス。
+ * タスクの中の `createViewModel()` や、ダイアログの中の `viewModel()` で作ると、[task] が設定される。
+ * ダイアログのボタンなどから、メッセージボックスや別のダイアログを開くときに [launchSubTask] を使う。
+ */
+open class UtComposeTaskViewModel : ViewModel() {
+    lateinit var task: UtComposeTask
+        private set
+
+    internal fun attachTask(task: UtComposeTask) {
+        this.task = task
+    }
+
+    fun launchSubTask(block: suspend UtComposeTask.() -> Unit): Job = task.launchSubTask(block)
+}
+
+/**
+ * ActivityResult の結果を受け取るはずの Activity が終了し、結果を受け取れなくなった。
+ */
+class UtActivityResultLostException(taskName: String) : IllegalStateException("activity result for task '$taskName' was lost because the activity finished.")

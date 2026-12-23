@@ -55,7 +55,7 @@ fun UtComposeDialogHost(modifier: Modifier = Modifier, content: @Composable () -
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            UtComposeTaskManager.removeHost(entry)
+            UtComposeTaskManager.removeHost(entry, finishing = activity.isFinishing && !activity.isChangingConfigurations)
         }
     }
 
@@ -71,7 +71,7 @@ fun UtComposeDialogHost(modifier: Modifier = Modifier, content: @Composable () -
             val mine = requests.filter { it.target(activity) }
             mine.forEach { request ->
                 if (request is UtActivityResultRequest<*, *>) {
-                    key(request.id) { request.Launcher() }
+                    key(request.id) { request.Launcher(entry) }
                 }
             }
             val dialogs = mine.filterIsInstance<UtDialogRequest>()

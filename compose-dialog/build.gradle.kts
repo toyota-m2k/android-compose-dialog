@@ -32,6 +32,10 @@ configure<LibraryExtension> {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
+    testOptions {
+        // android-logger (android.util.Log) を単体テストで呼んでも落ちないように
+        unitTests.isReturnDefaultValues = true
+    }
     publishing {
         singleVariant("release") {
             withSourcesJar()
@@ -57,6 +61,7 @@ dependencies {
     implementation(libs.android.logger)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 // ./gradlew publishToMavenLocal

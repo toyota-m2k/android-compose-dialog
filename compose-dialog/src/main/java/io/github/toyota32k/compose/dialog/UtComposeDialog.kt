@@ -92,14 +92,34 @@ abstract class UtComposeDialog {
 
     /**
      * POSITIVE のボタンが押されたとき。[confirmToCompletePositive] が true を返したら閉じる。
+     * 確認はタスクの子のコルーチンで動くので、タスクがキャンセルされると一緒に終わる。確認中にもう一度押されても無視する。
      */
     open fun onPositive() {
-        UtComposeTaskManager.scope.launch {
-            if (confirmToCompletePositive()) {
-                complete(Status.POSITIVE)
+        val task = this.task ?: return
+        if (confirming) return
+        confirming = true
+        UtComposeTaskManager.scope.launch(task.job) {
+            try {
+                if (confirmToCompletePositive()) {
+                    complete(Status.POSITIVE)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // 子の例外はタスク全体を失敗させるので、ここで止める
+                UtComposeTaskManager.logger.error(e)
+            } finally {
+                confirming = false
             }
         }
     }
+    private var confirming = false
+
+    /**
+     * このダイアログを表示しているタスク。表示する前は例外。
+     * [confirmToCompletePositive] の中から、`owner.awaitSubTask { showDialog(...) }` のように使う。
+     */
+    val owner: UtComposeTask get() = task ?: error("the dialog is not shown yet.")
 
     /**
      * NEGATIVE のボタン、背景のタップ、戻るボタンで呼ばれる。

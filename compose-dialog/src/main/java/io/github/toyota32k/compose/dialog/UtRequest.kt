@@ -39,14 +39,26 @@ internal class UtActivityResultRequest<I, O>(
     private var launched = false
 
     /**
+     * いま結果を受け取る役のホスト。作り直されたら新しいホストに替わる。
+     * このホストの Activity が（作り直しではなく）終了したら、結果は届かないので要求を失敗させる。
+     */
+    var launchedBy: Any? = null
+        internal set
+
+    fun fail(e: Throwable) {
+        result.completeExceptionally(e)
+    }
+
+    /**
      * ホストの中で呼ぶ。
      * rememberLauncherForActivityResult は、登録のキーを rememberSaveable で保存するので、
      * Activity が作り直されても同じキーで登録し直され、作り直しの間に届いた結果を受け取れる。
      */
     @Composable
-    fun Launcher() {
+    fun Launcher(host: Any) {
         val launcher = rememberLauncherForActivityResult(contract) { result.complete(it) }
-        LaunchedEffect(this) {
+        LaunchedEffect(this, host) {
+            launchedBy = host
             if (!launched) {
                 launched = true
                 launcher.launch(input)

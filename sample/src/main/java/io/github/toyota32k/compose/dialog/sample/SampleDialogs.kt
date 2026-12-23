@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -15,7 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
+import io.github.toyota32k.compose.dialog.UtComposeTaskViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.toyota32k.compose.dialog.UtComposeDialog
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,8 +35,16 @@ object SampleLog {
     }
 }
 
-class InputViewModel : ViewModel() {
+class InputViewModel : UtComposeTaskViewModel() {
     val text = MutableStateFlow("")
+
+    // ViewModel からサブタスクでメッセージボックスを開く例
+    fun showHelp() {
+        launchSubTask {
+            val dlg = showDialog(MessageDialog("ViewModel から launchSubTask で開いたダイアログ（タスク名：$name）"))
+            SampleLog.add("Help: ${dlg.status}")
+        }
+    }
 }
 
 /**
@@ -60,7 +69,16 @@ class InputDialog(mode: DisplayMode) : UtComposeDialog() {
             OutlinedTextField(text, { vm.text.value = it }, label = { Text("ViewModel") }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(local, { local = it }, label = { Text("rememberSaveable") }, modifier = Modifier.fillMaxWidth())
+            TextButton(onClick = { vm.showHelp() }) { Text("ヘルプ") }
         }
+    }
+
+    // OK のときの確認：ViewModel 欄が空なら、サブタスクでメッセージを出して閉じない
+    override suspend fun confirmToCompletePositive(): Boolean {
+        val vm = owner.createViewModel<InputViewModel>()
+        if (vm.text.value.isNotBlank()) return true
+        owner.awaitSubTask { showDialog(MessageDialog("ViewModel 欄が空です（confirmToCompletePositive から awaitSubTask）")) }
+        return false
     }
 }
 

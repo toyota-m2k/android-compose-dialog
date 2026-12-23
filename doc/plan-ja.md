@@ -542,3 +542,79 @@ android-dialog の `dialog_frame` を調べ、その構成に合わせて作り�
 
 - 実機（タブレット）での確認。
 - 画面端の余白（ダイアログが画面幅いっぱいになる）は、予定どおりフェーズ 4 で対応する。
+
+## 12. フェーズ 4 の結果（2026-12-23）
+
+### 12.1 追加したプロパティ（UtComposeDialog）
+
+| プロパティ | 内容 |
+|---|---|
+| `widthOption` | `COMPACT`（既定）/ `FULL` / `FIXED(dp)` / `LIMIT(dp)`。数値は android-dialog と同じく dp の Int |
+| `heightOption` | `COMPACT`（既定）/ `FULL` / `FIXED(dp)` / `LIMIT(dp)` / `AUTO_SCROLL`。`CUSTOM` はなし（5.3 のとおり） |
+| `gravityOption` | `CENTER`（既定）/ `RIGHT_TOP` / `LEFT_TOP` / `CUSTOM` |
+| `customPosition` | `CUSTOM` のときの位置（`DpOffset`）。android-dialog の `customPositionX/Y`（px）をまとめて dp にした |
+| `clipVerticalOnDrag` / `clipHorizontalOnDrag` | android-dialog と同じ。false なら、横は幅の半分まで、下は 50dp を残してはみ出せる |
+| `animationEffect` | 表示・非表示のフェード |
+| `scrollable` | 外枠が中身を縦スクロールで包む。`AUTO_SCROLL` のときは常に包む |
+| `bodyPadding` | 中身のまわりの余白（`PaddingValues`）。null なら既定（スマホ 8dp、タブレット 12dp） |
+| `noDialogMargin` | 画面の端との余白を付けない |
+| `guardColor` / `bodyGuardColor` | 背景と中身の覆いの色（`UtGuardColor`。固定の色か、テーマから取る色） |
+| `bodyGuardVisible` ★ / `centerProgressVisible` ★ / `progressOnTitleBar` ★ | 中身の覆い、中央の進捗リング、タイトルバーの進捗リング |
+| `keyboardAdjust` | `NONE` / `RESIZE`（既定）/ `PAN` |
+| `windowInsets` | ダイアログを置く領域から除く部分。既定は `WindowInsets.safeDrawing` |
+| `onKeyEvent(event)` | オーバーライドしてキーを処理する |
+| `Header()` / `Footer()` | オーバーライドしてヘッダ・フッタを差し替える。既定のものは `UtDialogFrameDefaults.Header/Footer(dialog)` で呼べる |
+| `BoxScope.BodyGuardContent()` | オーバーライドして、中身の覆いの上に描くもの（進捗の詳しい表示など）を差し替える |
+
+**UtComposeDialogConfig**（全体の既定値）：`animationEffect`、`fadeInDuration`（300ms）、`fadeOutDuration`（400ms）、`draggable`、`displayMode`、`keyboardAdjust`、`defaultGuardColor`、`defaultGuardColorOfCancellableDialog`、`defaultBodyGuardColor`、`dialogMarginOnPortrait`（20/40/20/40dp）、`dialogMarginOnLandscape`（40/20/40/20dp）、`compactMinWidth`（280dp）、`bodyPadding`、`frameShape`、`frameTonalElevation`、`frameShadowElevation`。
+
+### 12.2 android-dialog と違うところ・決めたこと
+
+- **既定値を android-dialog に合わせた。**
+  - `draggable` の既定を false にした（フェーズ 2 までは true だった）。サンプルの入力ダイアログでは true にしている。
+  - 背景（ガード）の色：閉じられるダイアログは透明、閉じられないダイアログはテーマの文字の色で暗くする（`THEME_DIM`）。フェーズ 3 までは、どちらも黒の 32% だった。
+  - 画面の端との余白：縦向き 20/40dp、横向き 40/20dp。
+- **`FIXED` / `LIMIT` は、外枠全体の大きさに効く。** android-dialog は中身の領域の大きさに効いていた。違いは中身の余白とヘッダ・フッタの分だけ。
+- **`COMPACT` の幅には最小値（280dp）を付けた。** ボタンが窮屈にならないように。`UtComposeDialogConfig.compactMinWidth` で変えられる。
+- **メッセージボックスと選択ボックスの幅。** フェーズ 3 までは外枠に上限（560dp）を付けていたが、外枠は `widthOption` に従うようにした。代わりに、メッセージは文字の幅に上限（560dp）を付け、選択ボックスは `LIMIT(560)` にした。
+- **フェードアウト。** 閉じたあと、フェードアウトが終わってから表示要求を外し、`showDialog` が戻る（android-dialog も、フェードアウトのあとに閉じていた）。ホストに描かれていないとき、`animationEffect` が false のときは待たない。終わりの合図が来ないときは、`fadeOutDuration` + 300ms で打ち切る。回転で作り直したときは、もう一度フェードインしない。
+- **フォーカス。** 表示中は外枠にフォーカスを置く。ハードウェアキーボードで下の画面を操作できないようにするためと、`onKeyEvent` を受け取るため。子ダイアログに隠れたら外し、戻ったら置き直す。
+- **`keyboardAdjust` の検出方式の選択（`BY_WINDOW_INSETS` / `BY_GLOBAL_LAYOUT`）はなくした。** WindowInsets の ime で足りる（フェーズ 0 で OVERLAY・WINDOW とも確認済み）。
+
+### 12.3 使い方の注意（ドキュメントに書くこと）
+
+- ViewModel の値で `bodyGuardVisible` などを切り替えるとき、値を `SideEffect { }` の中でだけ読むと、値が変わっても再コンポーズされない（`by` で受けた値は、使ったところで読まれるため、読み取りが記録されない）。`val busy = vm.busy.collectAsState().value` のように、コンポーズ中に値を取り出しておく。確認中にサンプルでこの問題にはまった（ライブラリの問題ではない）。
+
+### 12.4 確認の結果
+
+**単体テスト:** 8 件を追加し、全 52 件が通った。追加したのは次のとおり。
+
+- ドラッグの範囲（範囲が狭すぎる場合を含む）
+- UtComposeDialogConfig の値が、ダイアログを作った時点で使われること
+- 既定値が android-dialog と同じであること
+- フェードアウトの待ち方（描かれていないときは待たない／合図で終わる／時間で打ち切る／アニメーションなしなら待たない）
+
+**エミュレータ**（Pixel 10 Pro、Android 17）**:** サンプルに「表示オプション」を追加した。幅、高さ、位置、キーボードの扱い、中身の行数をラジオ選択で選んでから、ダイアログを開く。
+
+| 項目 | 結果 |
+|---|---|
+| 画面の端との余白 | OK。縦向き・横向きとも、設定どおり |
+| 背景の色 | OK。閉じられるダイアログは透明、閉じられないダイアログは暗い |
+| COMPACT × COMPACT、40 行 | OK。中身がスクロールし、ヘッダとフッタが残る |
+| FIXED(300) × LIMIT(400)、RIGHT_TOP | OK。約 300dp × 400dp で右上に表示 |
+| FULL × FULL | OK。余白の内側いっぱい |
+| ドラッグ | OK。余白の内側に収まる。子ダイアログを閉じて戻った親は、ずらした位置のまま |
+| RESIZE | OK。キーボードの上に収まるように動く |
+| PAN | OK。画面の下にずらしたダイアログが、大きさを変えずにキーボードの上に動く |
+| 中身の覆いと進捗 | OK。覆い、中央の進捗リングと数字（`BodyGuardContent` のオーバーライド）、タイトルバーの進捗リングが出て、OK ボタンが押せなくなる。終わると元に戻る |
+| 処理中の回転 | OK。覆いと進捗が残り、横向きの余白になる |
+| フッタの差し替え | OK。既定のフッタの上に説明の行を足した |
+| `onKeyEvent` | OK。F1 キーでログが出る |
+| WINDOW | OK。ドラッグ、子ダイアログの表示・復帰 |
+| 既存のダイアログ・メッセージボックス | OK。外枠の変更の影響なし |
+
+### 12.5 まだ確かめていないこと
+
+- 実機（タブレット）での確認。タブレットでは中身の余白が 12dp になる。
+- `GravityOption.CUSTOM`、`clipXxxOnDrag = false`、`keyboardAdjust = NONE`、`windowInsets` の変更。どれも配置の計算は単純だが、端末では試していない。
+- 入力欄にフォーカスがないときの `onKeyEvent`（外枠がフォーカスを持つので届くはず）。

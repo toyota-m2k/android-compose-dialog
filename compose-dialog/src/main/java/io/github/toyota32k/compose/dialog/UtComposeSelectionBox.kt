@@ -37,6 +37,8 @@ abstract class UtComposeSelectionBoxBase(title: String?, val items: List<String>
             noHeader = true
         }
         invisibleBuiltInButton = false
+        // 一覧は横いっぱいに広がるので、タブレットで広がりすぎないように上限を付ける
+        widthOption = WidthOption.LIMIT(560)
     }
 
     @Composable

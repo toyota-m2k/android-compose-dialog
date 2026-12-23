@@ -1,6 +1,6 @@
 package io.github.toyota32k.compose.dialog
 
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -39,7 +39,7 @@ open class UtComposeMessageBox(title: String?, val message: String?) : UtCompose
             text = message,
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier
-                .fillMaxWidth()
+                .widthIn(max = 560.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp, vertical = 8.dp),
         )

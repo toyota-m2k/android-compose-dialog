@@ -1,14 +1,25 @@
 package io.github.toyota32k.compose.dialog
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.DpOffset
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.max
 
 /**
  * Compose 版ダイアログの基底クラス。
@@ -135,11 +146,112 @@ abstract class UtComposeDialog {
     /** 背景のタップや戻るボタンで閉じるとき、POSITIVE 扱いにするか（既定は NEGATIVE） */
     var positiveCancellable: Boolean = false
 
-    var displayMode: DisplayMode = DisplayMode.OVERLAY
-    var draggable: Boolean = true
+    var displayMode: DisplayMode = UtComposeDialogConfig.displayMode
+
+    /** ヘッダのドラッグで動かせるか */
+    var draggable: Boolean = UtComposeDialogConfig.draggable
+
+    /** ドラッグ中、上下の位置を画面内に収めるか。false なら、下は 50dp だけ残してはみ出せる（上は画面の上端まで） */
+    var clipVerticalOnDrag: Boolean = true
+
+    /** ドラッグ中、左右の位置を画面内に収めるか。false なら、幅の半分まではみ出せる */
+    var clipHorizontalOnDrag: Boolean = true
+
+    /** 表示・非表示のときにフェードするか */
+    var animationEffect: Boolean = UtComposeDialogConfig.animationEffect
 
     /** このダイアログを子として開いたときに、親をどうするか */
     var parentVisibilityOption: ParentVisibilityOption = ParentVisibilityOption.HIDE_AND_SHOW
+
+    /** キーボードが出たときの扱い */
+    var keyboardAdjust: UtKeyboardAdjust = UtComposeDialogConfig.keyboardAdjust
+
+    /**
+     * ダイアログを置く領域から除く画面の部分（システムバー、切り欠き、キーボード）。
+     * 既定は WindowInsets.safeDrawing。キーボードは [keyboardAdjust] で扱うので、ここに ime を含めても含めなくてもよい。
+     */
+    var windowInsets: @Composable () -> WindowInsets = { WindowInsets.safeDrawing }
+
+    // endregion
+
+    // region 大きさと位置
+
+    /**
+     * 幅の決め方（android-dialog と同じ。数値は dp）。
+     * - COMPACT: 中身に合わせる（最小は UtComposeDialogConfig.compactMinWidth）
+     * - FULL: 画面いっぱい（余白を除く）
+     * - FIXED(n): n dp に固定
+     * - LIMIT(n): 画面いっぱいまで広げるが、n dp を超えない
+     */
+    sealed class WidthOption {
+        data object COMPACT : WidthOption()
+        data object FULL : WidthOption()
+        data class FIXED(val width: Int) : WidthOption()
+        data class LIMIT(val width: Int) : WidthOption()
+    }
+
+    /**
+     * 高さの決め方（android-dialog と同じ。数値は dp。CUSTOM はない）。
+     * - COMPACT: 中身に合わせる
+     * - FULL: 画面いっぱい（余白を除く）
+     * - FIXED(n): n dp に固定
+     * - LIMIT(n): 画面いっぱいまで広げるが、n dp を超えない
+     * - AUTO_SCROLL: 中身に合わせ、画面に収まらなければスクロールする（[scrollable] を true にしたのと同じ）
+     */
+    sealed class HeightOption {
+        data object COMPACT : HeightOption()
+        data object FULL : HeightOption()
+        data object AUTO_SCROLL : HeightOption()
+        data class FIXED(val height: Int) : HeightOption()
+        data class LIMIT(val height: Int) : HeightOption()
+    }
+
+    /**
+     * 表示位置（android-dialog と同じ）。
+     * CUSTOM は [customPosition]（領域の左上からの位置）に置く。
+     */
+    enum class GravityOption { CENTER, RIGHT_TOP, LEFT_TOP, CUSTOM }
+
+    var widthOption: WidthOption = WidthOption.COMPACT
+    var heightOption: HeightOption = HeightOption.COMPACT
+    var gravityOption: GravityOption = GravityOption.CENTER
+
+    /** gravityOption = CUSTOM のときの位置（ダイアログの左上。領域の左上から） */
+    var customPosition: DpOffset = DpOffset.Zero
+
+    /**
+     * 外枠が中身を縦スクロールで包むか。中身が LazyColumn など自分でスクロールするものなら false のままにする。
+     * heightOption = AUTO_SCROLL のときは常に包む。
+     */
+    var scrollable: Boolean = false
+
+    /** 中身のまわりの余白。null なら UtComposeDialogConfig.bodyPadding（その既定はスマホ 8dp、タブレット 12dp） */
+    var bodyPadding: PaddingValues? = null
+
+    /** 画面の端との余白（UtComposeDialogConfig.dialogMarginOnPortrait / OnLandscape）を付けない */
+    var noDialogMargin: Boolean = false
+
+    // endregion
+
+    // region 背景・中身を覆う表示・進捗
+
+    /** 背景の色。null なら UtComposeDialogConfig の既定（cancellable かどうかで変わる） */
+    var guardColor: UtGuardColor? = null
+
+    /** 中身を覆う表示の色。null なら UtComposeDialogConfig.defaultBodyGuardColor */
+    var bodyGuardColor: UtGuardColor? = null
+
+    /**
+     * 中身を覆って操作できなくする（★）。通信中などに使う。ヘッダとフッタは覆わない。
+     * 覆いの上には [BodyGuardContent] が描かれる（既定は、[centerProgressVisible] のとき中央の進捗リング）。
+     */
+    var bodyGuardVisible: Boolean by mutableStateOf(false)
+
+    /** 中身を覆う表示の中央に進捗リングを出す（★）。[bodyGuardVisible] が true のときだけ見える */
+    var centerProgressVisible: Boolean by mutableStateOf(false)
+
+    /** タイトルの右に小さな進捗リングを出す（★） */
+    var progressOnTitleBar: Boolean by mutableStateOf(false)
 
     // endregion
 
@@ -153,15 +265,21 @@ abstract class UtComposeDialog {
 
     // region ドラッグ
 
-    /** 中央からのずれ（px）。ダイアログのオブジェクトに持つので、回転しても保たれる。 */
+    /** 本来の位置（gravityOption で決まる位置）からのずれ（px）。ダイアログのオブジェクトに持つので、回転しても保たれる。 */
     internal var offset: Offset by mutableStateOf(Offset.Zero)
 
     /** ずらせる範囲（px）。配置のたびに更新する（State にしない）。 */
-    internal var offsetLimit: Offset = Offset.Zero
+    internal var offsetMin: Offset = Offset.Zero
+    internal var offsetMax: Offset = Offset.Zero
+
+    internal fun clampOffset(o: Offset): Offset =
+        Offset(
+            o.x.coerceIn(offsetMin.x, max(offsetMin.x, offsetMax.x)),
+            o.y.coerceIn(offsetMin.y, max(offsetMin.y, offsetMax.y)),
+        )
 
     internal fun dragBy(delta: Offset) {
-        val o = offset + delta
-        offset = Offset(o.x.coerceIn(-offsetLimit.x, offsetLimit.x), o.y.coerceIn(-offsetLimit.y, offsetLimit.y))
+        offset = clampOffset(offset + delta)
     }
 
     // endregion
@@ -269,10 +387,66 @@ abstract class UtComposeDialog {
 
     // endregion
 
+    // region 表示・非表示のアニメーション
+
+    /** フェードインを済ませたか（回転で作り直したときに、もう一度フェードインしないように） */
+    internal var fadedIn = false
+
+    /** ホストに描かれたか。描かれていなければフェードアウトを待たない */
+    internal var drawn = false
+
+    private val fadedOut = CompletableDeferred<Unit>()
+    internal fun notifyFadedOut() {
+        fadedOut.complete(Unit)
+    }
+
+    /** 閉じたあと、フェードアウトが終わるのを待つ（描かれていないとき、アニメーションしないときは待たない） */
+    internal suspend fun awaitFadeOut() {
+        if (!animationEffect || !drawn) return
+        withTimeoutOrNull(UtComposeDialogConfig.fadeOutDuration + 300L) { fadedOut.await() }
+    }
+
+    // endregion
+
+    /**
+     * キーが押された。true を返すと、そのキーは処理済みになる。
+     * ダイアログの中のどこかにフォーカスがあるときに呼ばれる（中身の入力欄などが先に処理する）。
+     */
+    open fun onKeyEvent(event: KeyEvent): Boolean = false
+
     /**
      * ダイアログの中身。
      * この中の `viewModel<T>()` は、ダイアログを表示したタスクの ViewModel を返す。
      */
     @Composable
     abstract fun Content()
+
+    /**
+     * ヘッダ。差し替えるときはオーバーライドする。
+     * 既定のヘッダに何かを足すときは、`UtDialogFrameDefaults.Header(this)` を中で呼ぶ。
+     */
+    @Composable
+    open fun Header() {
+        UtDialogFrameDefaults.Header(this)
+    }
+
+    /**
+     * フッタ。差し替えるときはオーバーライドする。
+     * 既定のフッタに何かを足すときは、`UtDialogFrameDefaults.Footer(this)` を中で呼ぶ。
+     */
+    @Composable
+    open fun Footer() {
+        UtDialogFrameDefaults.Footer(this)
+    }
+
+    /**
+     * 中身を覆う表示（[bodyGuardVisible]）の上に描くもの。既定は、[centerProgressVisible] のとき中央の進捗リング。
+     * 進捗の詳しい表示（何件中何件など）を出すときはオーバーライドする。
+     */
+    @Composable
+    open fun BoxScope.BodyGuardContent() {
+        if (centerProgressVisible) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center))
+        }
+    }
 }

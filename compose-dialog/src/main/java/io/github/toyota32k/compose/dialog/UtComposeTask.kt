@@ -111,6 +111,8 @@ class UtComposeTask internal constructor(
         UtComposeTaskManager.addRequest(request)
         try {
             dialog.awaitCompletion()
+            // フェードアウトが終わってから、表示要求を外す（外すと描画が消えるため）
+            dialog.awaitFadeOut()
         } finally {
             UtComposeTaskManager.removeRequest(request)
             if (parent != null && shouldShowParent(option, dialog.status)) {

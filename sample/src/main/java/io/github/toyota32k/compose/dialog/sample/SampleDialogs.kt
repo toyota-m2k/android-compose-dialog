@@ -59,6 +59,8 @@ class InputDialog(mode: DisplayMode) : UtComposeDialog() {
     init {
         title = "Input (${mode.name})"
         displayMode = mode
+        draggable = true
+        widthOption = WidthOption.LIMIT(480)
         leftButtonType = ButtonType.CANCEL
         rightButtonType = ButtonType.OK
     }
@@ -132,6 +134,8 @@ class FrameDemoDialog : UtComposeDialog() {
         optionButtonWithAccent = true
         leftButtonType = ButtonType.CANCEL
         rightButtonType = ButtonType.DONE
+        draggable = true
+        widthOption = WidthOption.LIMIT(480)
     }
 
     @Composable

@@ -52,6 +52,7 @@ fun SampleScreen(activityName: String, isSub: Boolean, onClose: () -> Unit = {})
             Button({ singleSelection() }) { Text("単一選択") }
             Button({ radioSelection() }) { Text("ラジオ選択") }
             Button({ multiSelection() }) { Text("複数選択") }
+            Button({ showOptionDemo() }) { Text("表示オプション") }
             if (isSub) {
                 Button(onClose) { Text("閉じる") }
             } else {

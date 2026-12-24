@@ -135,7 +135,7 @@ open class UtComposeTaskViewModel : ViewModel()
 
 | プロパティ | 既定値 | 説明 |
 |---|---|---|
-| `widthOption` | `COMPACT` | `COMPACT`：中身に合わせる（最小は `UtComposeDialogConfig.compactMinWidth`）。`FULL`：画面いっぱい。`FIXED(dp)`：固定。`LIMIT(dp)`：画面いっぱいまで広げるが dp を超えない |
+| `widthOption` | `COMPACT` | `COMPACT`：中身に合わせる（最小は `UtComposeDialogConfig.compactMinWidth`。タイトルやボタンの方が広ければ、それに合わせる。中身に `fillMaxWidth` があれば画面いっぱい）。`FULL`：画面いっぱい。`FIXED(dp)`：固定。`LIMIT(dp)`：画面いっぱいまで広げるが dp を超えない |
 | `heightOption` | `COMPACT` | `COMPACT`、`FULL`、`FIXED(dp)`、`LIMIT(dp)`、`AUTO_SCROLL`（中身に合わせ、収まらなければスクロール） |
 | `gravityOption` | `CENTER` | `CENTER`、`RIGHT_TOP`、`LEFT_TOP`、`CUSTOM` |
 | `customPosition: DpOffset` | 0,0 | `CUSTOM` のときの位置（ダイアログの左上。領域の左上から） |

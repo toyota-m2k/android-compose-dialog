@@ -8,7 +8,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,6 +53,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.toyota32k.compose.dialog.UtComposeDialog.GravityOption
@@ -236,13 +238,84 @@ private fun UtDialogFrame(dialog: UtComposeDialog, modifier: Modifier) {
             .then(heightModifier(dialog.heightOption))
             .then(modifier),
     ) {
-        Column {
-            if (!dialog.noHeader) {
-                dialog.Header()
+        FrameLayout(
+            compactWidth = dialog.widthOption == WidthOption.COMPACT,
+            fillHeight = when (dialog.heightOption) {
+                HeightOption.COMPACT, HeightOption.AUTO_SCROLL -> false
+                else -> true
+            },
+            header = { if (!dialog.noHeader) dialog.Header() },
+            body = { DialogBody(dialog) },
+            footer = { if (!dialog.noFooter) dialog.Footer() },
+        )
+    }
+}
+
+/**
+ * ヘッダ・中身・フッタを縦に並べる。中身は、ヘッダとフッタが画面に残るように、残りの高さに収める。
+ *
+ * ヘッダとフッタは、与えられた幅いっぱいに広がる（タイトルやオプションボタンの場所が weight を持つ）。
+ * Column で並べると外枠もそれに引かれて画面の幅になるので、[compactWidth] のときは先に中身の幅を測り、
+ * ヘッダとフッタをそれに揃える。タイトルやボタンの方が広ければ、それが収まる幅まで広げる。
+ *
+ * 中身には LazyColumn など、固有の幅（intrinsic）を答えられないものが来るので、固有の幅はヘッダとフッタにだけ尋ねる。
+ * Header() / Footer() のオーバーライドにそのようなものが含まれていたら、使える幅いっぱいにする。
+ *
+ * @param fillHeight true なら中身で残りの高さを埋める。false なら中身の高さに合わせる。
+ */
+@Composable
+private fun FrameLayout(
+    compactWidth: Boolean,
+    fillHeight: Boolean,
+    header: @Composable () -> Unit,
+    body: @Composable () -> Unit,
+    footer: @Composable () -> Unit,
+) {
+    Layout(contents = listOf(header, body, footer)) { (headers, bodies, footers), constraints ->
+        val bars = headers + footers
+        val maxWidth = constraints.maxWidth
+        val maxHeight = constraints.maxHeight
+        fun measureBody(minWidth: Int, maxWidth: Int, barsHeight: Int): Placeable {
+            val rest = max(0, maxHeight - barsHeight)
+            return bodies.single().measure(Constraints(minWidth, maxWidth, if (fillHeight) rest else 0, rest))
+        }
+        fun measureBars(measurables: List<Measurable>, width: Int): List<Placeable> =
+            measurables.map { it.measure(Constraints(maxWidth = width, maxHeight = maxHeight)) }
+
+        // ヘッダとフッタが収まる幅（null: 中身に合わせない）
+        val barsWidth = if (compactWidth) {
+            try {
+                bars.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
+            } catch (_: IllegalStateException) {
+                null
             }
-            DialogBody(dialog)
-            if (!dialog.noFooter) {
-                dialog.Footer()
+        } else null
+
+        val width: Int
+        val headerPlaceables: List<Placeable>
+        val footerPlaceables: List<Placeable>
+        val bodyPlaceable: Placeable
+        if (barsWidth != null) {
+            val minWidth = barsWidth.coerceIn(constraints.minWidth, maxWidth)
+            // 幅が決まる前なので、最も狭いときの高さを見込んでおく
+            bodyPlaceable = measureBody(minWidth, maxWidth, bars.sumOf { it.minIntrinsicHeight(minWidth) })
+            width = bodyPlaceable.width.coerceIn(minWidth, maxWidth)
+            headerPlaceables = measureBars(headers, width)
+            footerPlaceables = measureBars(footers, width)
+        } else {
+            width = maxWidth
+            headerPlaceables = measureBars(headers, width)
+            footerPlaceables = measureBars(footers, width)
+            bodyPlaceable = measureBody(width, width, (headerPlaceables + footerPlaceables).sumOf { it.height })
+        }
+
+        val placeables = headerPlaceables + bodyPlaceable + footerPlaceables
+        val height = placeables.sumOf { it.height }.coerceIn(constraints.minHeight, maxHeight)
+        layout(width, height) {
+            var y = 0
+            for (p in placeables) {
+                p.placeRelative(0, y)
+                y += p.height
             }
         }
     }
@@ -263,20 +336,15 @@ private fun heightModifier(option: HeightOption): Modifier = when (option) {
 }
 
 /**
- * 中身の領域。ヘッダとフッタが画面に残るように、残りの高さに収める。
- * 高さが決まっている（FULL・FIXED・LIMIT）ときは残りを埋め、そうでなければ中身に合わせる。
+ * 中身の領域。
  */
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.DialogBody(dialog: UtComposeDialog) {
-    val fill = when (dialog.heightOption) {
-        HeightOption.COMPACT, HeightOption.AUTO_SCROLL -> false
-        else -> true
-    }
+private fun DialogBody(dialog: UtComposeDialog) {
     val scroll = dialog.scrollable || dialog.heightOption == HeightOption.AUTO_SCROLL
     val padding = dialog.bodyPadding ?: UtComposeDialogConfig.bodyPadding
         // android-dialog と同じく、タブレット（短辺 600dp 以上）では余白を広げる
         ?: PaddingValues(if (LocalConfiguration.current.smallestScreenWidthDp >= 600) 12.dp else 8.dp)
-    Box(Modifier.weight(1f, fill = fill)) {
+    Box {
         Box(
             Modifier
                 .then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
@@ -336,6 +404,8 @@ object UtDialogFrameDefaults {
             Text(
                 dialog.title,
                 color = colors.onSurface,
+                // 表示の大きさは autoSize が決める。これは、外枠の幅を決めるための固有の幅の計算に使われる
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

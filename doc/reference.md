@@ -135,7 +135,7 @@ The base class of dialogs. Configure it in `init` and write the content in `Cont
 
 | Property | Default | Description |
 |---|---|---|
-| `widthOption` | `COMPACT` | `COMPACT`: fits the content (minimum `UtComposeDialogConfig.compactMinWidth`). `FULL`: fills the screen. `FIXED(dp)`: fixed. `LIMIT(dp)`: fills the screen but not wider than dp |
+| `widthOption` | `COMPACT` | `COMPACT`: fits the content (minimum `UtComposeDialogConfig.compactMinWidth`; widens to fit the title and buttons if they are wider; fills the screen if the content uses `fillMaxWidth`). `FULL`: fills the screen. `FIXED(dp)`: fixed. `LIMIT(dp)`: fills the screen but not wider than dp |
 | `heightOption` | `COMPACT` | `COMPACT`, `FULL`, `FIXED(dp)`, `LIMIT(dp)`, `AUTO_SCROLL` (fits the content, scrolls if it does not fit) |
 | `gravityOption` | `CENTER` | `CENTER`, `RIGHT_TOP`, `LEFT_TOP`, `CUSTOM` |
 | `customPosition: DpOffset` | 0,0 | Position for `CUSTOM` (top-left of the dialog, from the top-left of the area) |

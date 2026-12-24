@@ -54,6 +54,7 @@ fun SampleScreen(activityName: String, isSub: Boolean, onClose: () -> Unit = {})
             Button({ radioSelection() }) { Text("ラジオ選択") }
             Button({ multiSelection() }) { Text("複数選択") }
             Button({ showOptionDemo() }) { Text("表示オプション") }
+            Button({ showCompactDemo() }) { Text("COMPACT の幅") }
             if (isSub) {
                 Button({
                     SubActivity.setResult(context as Activity, "from Sub")

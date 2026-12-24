@@ -27,7 +27,7 @@ fun UtComposeDialogHost(modifier: Modifier = Modifier, content: @Composable () -
 ダイアログを描くホストです。Activity の `setContent` の中で、画面全体を包むように置きます。Activity は `ComponentActivity` の派生である必要があります。
 
 - 画面が RESUMED になるたびに「前面のホスト」として登録され、画面が破棄されると外されます。
-- 前面のホストだけが、タスクからの表示要求（ダイアログ、ActivityResult）を処理します。
+- 前面のホストだけが、タスクからの表示要求（ダイアログ、ActivityResult）を処理します。ただし ActivityResult の結果は、ほかのホストが前面になっても、起動したホストが受け取ります。
 - テーマ（`MaterialTheme`）の内側に置いてください。外枠の色はテーマから取られます。
 
 ## UtComposeTask
@@ -255,6 +255,8 @@ open class UtComposeTaskViewModel : ViewModel()
 - `requestPermissions` のブロックでは、`add(permission, required = true)`、`addIf(condition, permission, required = true)`、`add({ permissionOrNull }, required = true)` で権限を加えます。すでに与えられている権限は要求しません。要求するものがなければ、何も表示せずに true を返します。
 - `isPermissionGranted(context, permission)` で、権限が与えられているかを調べられます。
 - ほかの contract は `launchForResult(contract, input)` で使えます。
+- 開く画面に `UtComposeDialogHost` があってもかまいません。結果は、起動した側の Activity のホストが受け取ります。
+- 起動するのは、前面のホストの画面が RESUMED のときです。Activity の `onCreate` で呼ぶと、その画面が前面に来るのを待って起動します（呼び出し元の画面からは起動しません）。
 
 ## 例外
 

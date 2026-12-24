@@ -143,6 +143,8 @@ class UtComposeTask internal constructor(
     /**
      * ActivityResultContract を使って別の画面を開き、結果を待つ。
      * 待っている間に Activity が作り直されても、結果は新しい Activity のホストが受け取る。
+     * 開いた画面に UtComposeDialogHost があってもよい（結果は、起動したほうの Activity のホストが受け取る）。
+     * 起動するのは、条件に合う前面の Activity が RESUMED のとき。onCreate で呼ぶと、その画面が前面に来るのを待って起動する。
      * 結果を受け取るはずの Activity が（作り直しではなく）終了した場合は、[UtActivityResultLostException] を投げる。
      */
     suspend fun <I, O> launchForResult(

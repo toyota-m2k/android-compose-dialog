@@ -1,5 +1,6 @@
 package io.github.toyota32k.compose.dialog.sample
 
+import android.app.Activity
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,10 @@ fun SampleScreen(activityName: String, isSub: Boolean, onClose: () -> Unit = {})
             Button({ multiSelection() }) { Text("複数選択") }
             Button({ showOptionDemo() }) { Text("表示オプション") }
             if (isSub) {
+                Button({
+                    SubActivity.setResult(context as Activity, "from Sub")
+                    onClose()
+                }) { Text("結果を返して閉じる") }
                 Button(onClose) { Text("閉じる") }
             } else {
                 Button({ context.startActivity(Intent(context, SubActivity::class.java)) }) { Text("SubActivity を開く") }

@@ -31,6 +31,8 @@ fun activityResultDemo() {
             "pickImage",
             "requestPermission（カメラ）",
             "requestPermissions（カメラ＋マイク任意）",
+            "SubActivity（ホストあり）の結果",
+            "SubActivity の onCreate で権限",
         )
         when (showSingleSelectionBox("ActivityResult", items, cancellable = true)) {
             0 -> openDocument("text/plain")?.let { uri ->
@@ -51,6 +53,8 @@ fun activityResultDemo() {
                 add(Manifest.permission.CAMERA)
                 add(Manifest.permission.RECORD_AUDIO, required = false)
             }}")
+            8 -> SampleLog.add("SubActivity: ${launchForResult(SubActivity.Contract(), false)}")
+            9 -> SampleLog.add("SubActivity: ${launchForResult(SubActivity.Contract(), true)}")
             else -> {}
         }
     }

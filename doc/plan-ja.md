@@ -683,3 +683,22 @@ android-dialog の `dialog_frame` を調べ、その構成に合わせて作り�
 
 - 0.1.0 のリリース（タグと GitHub リリース）と、JitPack でのビルドの確認。
 - boodroid の移行（§ フェーズ 6 の順序どおり）。
+
+## 15. ActivityResult の結果が届かない問題の修正（0.1.1 の次の版）
+
+android-camera の移行で見つかった。どちらも、結果が届かずに `launchForResult` が待ち続けた。
+
+| 状況 | 原因 |
+|---|---|
+| `UtComposeDialogHost` のある画面を `launchForResult` で開く | 開いた画面のホストが前面になると、起動したホストの受け取り口（`rememberLauncherForActivityResult`）が composition から外れた |
+| 画面の `onCreate` で `requestPermission` などを呼ぶ | まだ前面扱いの、呼び出し元の画面のホストが起動し、その直後に前面が替わって受け取り口が外れた |
+
+直したこと：
+
+- 要求ごとに、起動して結果を受け取るホストを 1 つに決め（`UtActivityResultRequest.claim`）、前面のホストが替わっても変えない。すべてのホストが `Launcher` を呼び、決まったホストだけが `ActivityResultRegistry` に登録する。
+- ホストに、Activity が作り直されても変わらない ID を持たせた（`rememberSaveable`）。作り直されたホストは、同じ ID と同じ登録キーで結果を引き継ぐ。
+- 前面のホストでも、画面が RESUMED でなければ起動しない。次の画面の `onCreate` の時点で呼び出し元は PAUSED なので、次の画面が前面に来てから起動される。
+
+公開 API は変えていない。
+
+サンプルの「ActivityResult」に 2 項目を加え、エミュレータ（Pixel 10 Pro、API 37）で確かめた。0.1.1 では上の 2 つとも結果が届かず、修正後は届いた。修正後は次も OK：開いた画面での回転、権限の画面が出ている間の回転、「アクティビティを保持しない」、戻るキーでのキャンセル、ファイル選択中の回転、カメラとマイクの権限をまとめて要求（マイクは拒否）。

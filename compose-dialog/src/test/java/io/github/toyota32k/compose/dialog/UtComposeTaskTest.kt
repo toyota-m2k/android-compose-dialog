@@ -311,8 +311,10 @@ class UtComposeTaskTest {
             }
         }
         val request = UtComposeTaskManager.requests.value.filterIsInstance<UtActivityResultRequest<*, *>>().single()
-        request.launchedBy = host
-        UtComposeTaskManager.failResultRequestsLaunchedBy(Any())   // 別のホストでは失敗しない
+        request.claim(host)
+        request.claim("other")      // 前面のホストが替わっても、受け取る役は替わらない
+        assertEquals(host, request.launchedBy)
+        UtComposeTaskManager.failResultRequestsLaunchedBy("other")   // 別のホストでは失敗しない
         assertTrue(job.isActive)
         UtComposeTaskManager.failResultRequestsLaunchedBy(host)
         job.join()

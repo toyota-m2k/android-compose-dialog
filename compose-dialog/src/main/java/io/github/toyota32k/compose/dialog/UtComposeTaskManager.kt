@@ -134,7 +134,10 @@ object UtComposeTaskManager {
 
     // region ホスト
 
-    internal class HostEntry(val activity: ComponentActivity) {
+    /**
+     * @param id Activity が作り直されても変わらない、ホストの ID。作り直されたホストが、前のホストが起動した ActivityResult を引き継ぐために使う。
+     */
+    internal class HostEntry(val activity: ComponentActivity, val id: String) {
         override fun toString(): String = "Host(${activity.javaClass.simpleName}@${System.identityHashCode(activity).toString(16)})"
     }
 
@@ -158,14 +161,14 @@ object UtComposeTaskManager {
         hosts.remove(entry)
         logger.debug("removed: $entry (finishing=$finishing)  front: ${hosts.front.value}")
         if (finishing) {
-            failResultRequestsLaunchedBy(entry)
+            failResultRequestsLaunchedBy(entry.id)
         }
     }
 
-    internal fun failResultRequestsLaunchedBy(host: Any) {
+    internal fun failResultRequestsLaunchedBy(hostId: Any) {
         _requests.value
             .filterIsInstance<UtActivityResultRequest<*, *>>()
-            .filter { it.launchedBy === host }
+            .filter { it.launchedBy == hostId }
             .forEach { it.fail(UtActivityResultLostException(it.task.name)) }
     }
 

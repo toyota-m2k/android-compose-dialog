@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
@@ -25,6 +26,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import java.util.UUID
 
 /**
  * ダイアログのホスト。Activity の setContent の一番外側で、画面全体を包むように置く。
@@ -41,13 +43,15 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
  *
  * - 置かれた画面が RESUMED になるたびに「前面のホスト」として登録し、画面が破棄されたら外す。
  * - 前面のホストだけが、タスクからの表示要求（ダイアログ、ActivityResult）を処理する。
+ *   ただし ActivityResult の結果は、ほかのホストが前面になっても、起動したホストが受け取る。
  * - Activity の基底クラスは問わない（ComponentActivity ならよい）。
  */
 @Composable
 fun UtComposeDialogHost(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val activity = LocalActivity.current as? ComponentActivity
         ?: error("UtComposeDialogHost must be placed in a ComponentActivity.")
-    val entry = remember(activity) { UtComposeTaskManager.HostEntry(activity) }
+    val hostId = rememberSaveable { UUID.randomUUID().toString() }
+    val entry = remember(activity, hostId) { UtComposeTaskManager.HostEntry(activity, hostId) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(entry, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -70,14 +74,15 @@ fun UtComposeDialogHost(modifier: Modifier = Modifier, content: @Composable () -
     Box(modifier.fillMaxSize()) {
         content()
 
-        if (front === entry) {
-            val mine = requests.filter { it.target(activity) }
-            mine.forEach { request ->
-                if (request is UtActivityResultRequest<*, *>) {
-                    key(request.id) { request.Launcher(entry) }
-                }
+        // ActivityResult は、起動したホストが前面でなくなっても（開いた画面にもホストがあると、前面が替わる）、結果が届くまで受け取り口を残す
+        requests.forEach { request ->
+            if (request is UtActivityResultRequest<*, *>) {
+                key(request.id) { request.Launcher(entry, isFront = front === entry) }
             }
-            val dialogs = mine.filterIsInstance<UtDialogRequest>()
+        }
+
+        if (front === entry) {
+            val dialogs = requests.filterIsInstance<UtDialogRequest>().filter { it.target(activity) }
             // WINDOW（別ウィンドウ）のダイアログより上に開くダイアログは、OVERLAY でも WINDOW で描く。
             // OVERLAY は Activity の画面の中に描くので、別ウィンドウの下に隠れてしまうため。
             var windowBelow = false

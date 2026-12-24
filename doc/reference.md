@@ -27,7 +27,7 @@ fun UtComposeDialogHost(modifier: Modifier = Modifier, content: @Composable () -
 The host that draws dialogs. Place it inside the Activity's `setContent` so that it wraps the whole screen. The Activity must be a `ComponentActivity`.
 
 - Each time the screen becomes RESUMED, the host registers itself as the "front host"; it is removed when the screen is destroyed.
-- Only the front host handles requests from tasks (dialogs and ActivityResult).
+- Only the front host handles requests from tasks (dialogs and ActivityResult). The result of an ActivityResult request, however, is always received by the host that launched it, even if another host has come to the front.
 - Place it inside your theme (`MaterialTheme`). The frame colors are taken from the theme.
 
 ## UtComposeTask
@@ -255,6 +255,8 @@ Extension functions of `UtComposeTask`. Nothing has to be registered in the Acti
 - In the `requestPermissions` block, add permissions with `add(permission, required = true)`, `addIf(condition, permission, required = true)` or `add({ permissionOrNull }, required = true)`. Permissions already granted are not requested. If nothing needs to be requested, it returns true without showing anything.
 - `isPermissionGranted(context, permission)` tells whether a permission is granted.
 - Other contracts can be used with `launchForResult(contract, input)`.
+- The screen you open may have its own `UtComposeDialogHost`. The host of the Activity that launched it receives the result.
+- A request is launched while the screen of the front host is RESUMED. If you call it in an Activity's `onCreate`, it waits until that screen comes to the front (it is not launched from the calling screen).
 
 ## Exceptions
 

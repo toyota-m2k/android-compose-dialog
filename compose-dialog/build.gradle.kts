@@ -73,6 +73,8 @@ publishing {
             version = project.findProperty("githubReleaseTag") as String? ?: "LOCAL"
             afterEvaluate {
                 from(components["release"])
+                // JitPack rewrites the sources entry in .module to "X.jar" (drops "-sources"), so publish that file too.
+                artifact(tasks.named("sourceReleaseJar"))
             }
         }
     }
